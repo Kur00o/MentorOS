@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { motion } from "motion/react";
-import { BAND, cn, num, relative } from "@/lib/format";
+import { cn, relative } from "@/lib/format";
 import { useInstitution } from "@/lib/queries";
 import { Badge, Button, EASE, ErrorNote, PageHeader, Readout, Reveal, Sheet } from "@/ui/core";
 import { BandStrata, CohortStrata } from "@/ui/charts";
@@ -30,8 +30,7 @@ export default function AdminHome() {
           <Link to="/admin/data" className="ml-auto font-medium underline">Manage data</Link>
         </div>
       )}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Readout label="Average score" value={d.kpis.avg_score} digits={1} delta={d.kpis.avg_delta} tone="pen" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Readout label="At risk" value={d.kpis.at_risk} tone="amber" hint={`${d.kpis.coral} critical`} />
         <Readout label="High alerts" value={d.kpis.high_alerts} tone="coral" />
         <Readout label="Unassigned" value={d.kpis.unassigned} />
@@ -56,10 +55,7 @@ export default function AdminHome() {
         {d.departments.map((dep, i) => (
           <motion.div key={dep.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06, duration: 0.7, ease: EASE }}>
             <Sheet tone="stack" label={`${dep.code} · HOD ${dep.hod ?? "unassigned"}`} title={dep.name}>
-              <div className="flex items-end justify-between">
-                <div><div className="readout">Avg score</div><div className="font-display text-[2.6rem] leading-none tracking-[-0.04em]" style={{ color: dep.avg_score != null ? BAND[dep.avg_score >= 70 ? "green" : dep.avg_score >= 50 ? "amber" : "coral"].ink : undefined }}>{num(dep.avg_score)}</div></div>
-                <div className="text-right text-sm text-graphite">{dep.students} students<br />{dep.mentors} mentors · {dep.unassigned} waiting</div>
-              </div>
+              <div className="text-sm text-graphite">{dep.students} students · {dep.mentors} mentors · {dep.unassigned} waiting</div>
               <div className="mt-4"><BandStrata counts={dep.bands} height={8} showLegend={false} /></div>
             </Sheet>
           </motion.div>
