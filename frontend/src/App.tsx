@@ -19,7 +19,7 @@ const Roster = lazy(() => import("@/pages/staff/Roster"));
 const StudentDetail = lazy(() => import("@/pages/staff/StudentDetail"));
 const MeetingsBoard = lazy(() => import("@/pages/staff/MeetingsBoard"));
 const AlertsBoard = lazy(() => import("@/pages/staff/AlertsBoard"));
-const DepartmentAnalytics = lazy(() => import("@/pages/hod/DepartmentAnalytics"));
+const DepartmentAnalytics = lazy(() => import("@/pages/admin/DepartmentAnalytics"));
 const Allocation = lazy(() => import("@/pages/hod/Allocation"));
 const DataReports = lazy(() => import("@/pages/staff/DataReports"));
 const AdminHome = lazy(() => import("@/pages/admin/AdminHome"));
