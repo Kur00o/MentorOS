@@ -1,6 +1,7 @@
 from datetime import timedelta
 from typing import Any
-from fastapi import APIRouter, Depends, HTTPException, status
+from authlib.integrations.starlette_client import OAuth
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from jose import jwt, JWTError
 from sqlalchemy.orm import Session
@@ -12,6 +13,11 @@ from backend.app.auth import schemas
 from backend.app.models.user import User
 
 router = APIRouter()
+oauth = OAuth()
+
+OAUTH_DISCOVERY_URLS = {
+    "google": "https://accounts.google.com/.well-known/openid-configuration",
+}
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/login")
 
@@ -67,6 +73,63 @@ def read_user_me(current_user: User = Depends(get_current_user)) -> Any:
     Get current logged in user profile.
     """
     return current_user
+
+
+def get_oauth_client():
+    if not settings.OAUTH_CLIENT_ID or not settings.OAUTH_CLIENT_SECRET:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="OAuth is not configured")
+
+    provider = settings.OAUTH_PROVIDER.lower()
+    discovery_url = OAUTH_DISCOVERY_URLS.get(provider)
+    if discovery_url is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Unsupported OAuth provider: {provider}",
+        )
+
+    oauth.register(
+        name=provider,
+        client_id=settings.OAUTH_CLIENT_ID,
+        client_secret=settings.OAUTH_CLIENT_SECRET,
+        server_metadata_url=discovery_url,
+        client_kwargs={"scope": "openid email profile"},
+    )
+    return oauth.create_client(provider)
+
+
+@router.get("/oauth/login")
+async def oauth_login(request: Request):
+    client = get_oauth_client()
+    return await client.authorize_redirect(request, settings.OAUTH_REDIRECT_URI)
+
+
+@router.get("/oauth/callback")
+async def oauth_callback(
+    request: Request,
+    db: Session = Depends(get_db),
+) -> Any:
+    client = get_oauth_client()
+    try:
+        token = await client.authorize_access_token(request)
+        profile = token.get("userinfo") or await client.userinfo(token=token)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="OAuth authentication failed",
+        ) from exc
+
+    email = profile.get("email") if profile else None
+    if not email:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OAuth profile did not provide an email")
+
+    user = db.query(User).filter(User.email == email).first()
+    if not user or not user.is_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User is not authorized to sign in")
+
+    return {
+        "access_token": create_access_token(user.id),
+        "token_type": "bearer",
+    }
 
 
 @router.post("/password-reset/request")

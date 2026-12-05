@@ -54,3 +54,7 @@ class MentorRosterItem(MentorResponse):
 class AllocationRequest(BaseModel):
     student_id: int
     mentor_id: int
+
+class AutoAllocateRequest(BaseModel):
+    department: Optional[str] = None
+    dry_run: bool = False

@@ -1,3 +1,4 @@
+import heapq
 from typing import Any, List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -143,7 +144,120 @@ def allocate_student(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Mentor not found"
         )
+
+    if student.department != mentor.department:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Department mismatch: {student.department} vs {mentor.department}"
+        )
+
+    if student.mentor_id != mentor.id:
+        current_count = db.query(Student).filter(Student.mentor_id == mentor.id).count()
+        if current_count >= mentor.max_mentees:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Mentor {mentor.user.full_name} is at max capacity ({mentor.max_mentees})"
+            )
         
     student.mentor_id = mentor.id
     db.commit()
     return {"message": f"Successfully allocated Student {student.usn} to Mentor {mentor.user.full_name}"}
+
+
+@router.delete("/allocate/{student_id}", status_code=status.HTTP_200_OK)
+def delete_allocation(
+    student_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """Remove a student's mentor assignment (Admin only)."""
+    if current_user.role != "Admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only Admins can delete allocations"
+        )
+
+    student = db.query(Student).filter(Student.id == student_id).first()
+    if not student:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+    if student.mentor_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Student is not currently allocated to any mentor"
+        )
+
+    student.mentor_id = None
+    db.commit()
+    return {"message": f"Deleted allocation for Student {student.usn}"}
+
+
+@router.post("/auto-allocate", status_code=status.HTTP_200_OK)
+def auto_allocate(
+    payload: mentoring_schemas.AutoAllocateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """Balanced auto-allocation of unassigned students (Admin only)."""
+    if current_user.role != "Admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only Admins can trigger auto-allocation"
+        )
+
+    student_q = db.query(Student).filter(Student.mentor_id.is_(None))
+    if payload.department:
+        student_q = student_q.filter(Student.department == payload.department)
+    unassigned = student_q.order_by(Student.usn.asc()).all()
+
+    by_dept: dict[str, list[Student]] = {}
+    for student in unassigned:
+        by_dept.setdefault(student.department, []).append(student)
+
+    assignments = []
+    warnings = []
+    skipped_count = 0
+    for department, dept_students in by_dept.items():
+        mentors = db.query(Mentor).filter(Mentor.department == department).all()
+        heap: list[tuple[int, int, Mentor]] = []
+        for mentor in mentors:
+            load = db.query(Student).filter(Student.mentor_id == mentor.id).count()
+            if load < mentor.max_mentees:
+                heapq.heappush(heap, (load, mentor.id, mentor))
+
+        if not heap:
+            skipped_count += len(dept_students)
+            warnings.append(f"No available mentor capacity in {department}.")
+            continue
+
+        capacity_warning_added = False
+        for student in dept_students:
+            if not heap:
+                skipped_count += 1
+                if not capacity_warning_added:
+                    warnings.append(f"No available mentor capacity in {department}.")
+                    capacity_warning_added = True
+                continue
+
+            load, mentor_id, mentor = heapq.heappop(heap)
+            if not payload.dry_run:
+                student.mentor_id = mentor.id
+            assignments.append({
+                "student_id": student.id,
+                "usn": student.usn,
+                "mentor_id": mentor_id,
+                "department": department,
+            })
+
+            if load + 1 < mentor.max_mentees:
+                heapq.heappush(heap, (load + 1, mentor_id, mentor))
+
+    if not payload.dry_run:
+        db.commit()
+
+    return {
+        "dry_run": payload.dry_run,
+        "assigned_count": len(assignments),
+        "skipped_count": skipped_count,
+        "assignments": assignments,
+        "warnings": warnings,
+    }

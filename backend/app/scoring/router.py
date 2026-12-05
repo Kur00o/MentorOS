@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -9,6 +10,13 @@ from backend.app.models.student import Student
 from backend.app.scoring import schemas
 
 router = APIRouter()
+
+recalculation_status: dict[str, Any] = {
+    "last_run_at": None,
+    "last_status": "never_run",
+    "last_processed_count": 0,
+    "last_error": None,
+}
 
 
 def compute_success_score(attendance: float, academic: float, engagement: float, placement: float) -> float:
@@ -32,6 +40,47 @@ def get_risk_band(score: float) -> str:
         return "Amber"
     else:
         return "Coral"
+
+
+def recalculate_all_students(db: Session) -> int:
+    """Recalculate and persist scores for every student."""
+    students = db.query(Student).all()
+    for student in students:
+        academic_score = min(student.cgpa * 10.0, 100.0)
+        overall_score = compute_success_score(
+            attendance=student.attendance_rate,
+            academic=academic_score,
+            engagement=75.0,
+            placement=80.0,
+        )
+        student.success_score = overall_score
+        student.risk_status = get_risk_band(overall_score)
+
+    db.commit()
+    return len(students)
+
+
+def run_recalculation(db: Session) -> int:
+    """Run recalculation and update the status shared by cron and API callers."""
+    try:
+        processed_count = recalculate_all_students(db)
+    except Exception as exc:
+        db.rollback()
+        recalculation_status.update({
+            "last_run_at": datetime.now(timezone.utc).isoformat(),
+            "last_status": "error",
+            "last_processed_count": 0,
+            "last_error": str(exc),
+        })
+        raise
+
+    recalculation_status.update({
+        "last_run_at": datetime.now(timezone.utc).isoformat(),
+        "last_status": "success",
+        "last_processed_count": processed_count,
+        "last_error": None,
+    })
+    return processed_count
 
 
 @router.get("/{student_id}", response_model=schemas.SuccessScoreBreakdown)
@@ -110,22 +159,5 @@ def run_batch_recalculation(
             detail="Only HOD or Admin can trigger success score batch jobs"
         )
     
-    students = db.query(Student).all()
-    count = 0
-    for student in students:
-        academic_score = min(student.cgpa * 10.0, 100.0)
-        attendance_score = student.attendance_rate
-        overall_score = compute_success_score(
-            attendance=attendance_score,
-            academic=academic_score,
-            engagement=75.0,
-            placement=80.0
-        )
-        risk_band = get_risk_band(overall_score)
-        
-        student.success_score = overall_score
-        student.risk_status = risk_band
-        count += 1
-        
-    db.commit()
+    count = run_recalculation(db)
     return {"message": f"Successfully ran batch job. Recalculated scores for {count} students."}

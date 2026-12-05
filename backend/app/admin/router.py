@@ -1,14 +1,20 @@
 from datetime import datetime, timezone
+from time import perf_counter
 from typing import Any
+from urllib.parse import quote
+
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from backend.app.core.config import settings
 from backend.app.core.database import get_db
 from backend.app.auth.router import get_current_user
 from backend.app.models.user import User
 from backend.app.models.student import Student
 from backend.app.models.meeting import Meeting
 from backend.app.admin import schemas
+from backend.app.scoring.router import recalculation_status, run_recalculation
 
 router = APIRouter()
 
@@ -90,3 +96,105 @@ def perform_user_action(
         
     db.commit()
     return {"message": f"Successfully performed action '{action_in.action}' on User ID {action_in.user_id}"}
+
+
+def require_admin(current_user: User) -> None:
+    if current_user.role != "Admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only Admins can manage integrations",
+        )
+
+
+@router.get("/integrations")
+def get_integrations(
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    require_admin(current_user)
+    return {
+        "cron": {
+            "configured": settings.CRON_ENABLED,
+            "enabled": settings.CRON_ENABLED,
+            "interval_minutes": settings.CRON_INTERVAL_MINUTES,
+            "last_run_at": recalculation_status["last_run_at"],
+            "last_status": recalculation_status["last_status"],
+            "last_processed_count": recalculation_status["last_processed_count"],
+            "last_error": recalculation_status["last_error"],
+        },
+        "oauth": {
+            "configured": bool(settings.OAUTH_CLIENT_ID and settings.OAUTH_CLIENT_SECRET),
+            "provider": settings.OAUTH_PROVIDER,
+        },
+        "llm": {
+            "configured": bool(settings.LLM_API_KEY),
+            "provider": settings.LLM_PROVIDER,
+            "model": settings.LLM_MODEL,
+        },
+    }
+
+
+@router.post("/integrations/cron/run")
+def run_cron_now(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    require_admin(current_user)
+    try:
+        processed_count = run_recalculation(db)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Cron recalculation failed",
+        ) from exc
+
+    return {
+        "status": recalculation_status["last_status"],
+        "processed_count": processed_count,
+        "ran_at": recalculation_status["last_run_at"],
+    }
+
+
+@router.post("/integrations/llm/test")
+async def test_llm(
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    require_admin(current_user)
+    provider = settings.LLM_PROVIDER.lower()
+    model = settings.LLM_MODEL
+    if not settings.LLM_API_KEY:
+        return {"ok": False, "provider": provider, "model": model, "latency_ms": 0, "error": "LLM_API_KEY is not configured"}
+
+    if provider in {"gemini", "google"}:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{quote(model, safe='')}:generateContent"
+        headers = {"x-goog-api-key": settings.LLM_API_KEY}
+        body = {"contents": [{"parts": [{"text": "ping"}]}]}
+    elif provider == "openai":
+        url = "https://api.openai.com/v1/chat/completions"
+        headers = {"Authorization": f"Bearer {settings.LLM_API_KEY}"}
+        body = {"model": model, "messages": [{"role": "user", "content": "ping"}], "max_tokens": 1}
+    else:
+        return {"ok": False, "provider": provider, "model": model, "latency_ms": 0, "error": "Unsupported LLM provider"}
+
+    started_at = perf_counter()
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            response = await client.post(url, headers=headers, json=body)
+        latency_ms = round((perf_counter() - started_at) * 1000)
+        if response.is_success:
+            return {"ok": True, "provider": provider, "model": model, "latency_ms": latency_ms, "error": None}
+        return {
+            "ok": False,
+            "provider": provider,
+            "model": model,
+            "latency_ms": latency_ms,
+            "error": f"Provider returned HTTP {response.status_code}",
+        }
+    except httpx.HTTPError as exc:
+        latency_ms = round((perf_counter() - started_at) * 1000)
+        return {
+            "ok": False,
+            "provider": provider,
+            "model": model,
+            "latency_ms": latency_ms,
+            "error": f"Provider request failed ({type(exc).__name__})",
+        }

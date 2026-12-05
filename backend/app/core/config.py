@@ -1,5 +1,5 @@
 from typing import List, Union
-from pydantic import AnyHttpUrl, validator
+from pydantic import AnyHttpUrl, Field, validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +13,21 @@ class Settings(BaseSettings):
     
     # Database
     DATABASE_URL: str = "postgresql://postgres:postgres@localhost:5432/mentoros"
+
+    # Cron
+    CRON_ENABLED: bool = True
+    CRON_INTERVAL_MINUTES: int = Field(default=60, ge=1)
+
+    # OAuth
+    OAUTH_PROVIDER: str = "google"
+    OAUTH_CLIENT_ID: str = ""
+    OAUTH_CLIENT_SECRET: str = ""
+    OAUTH_REDIRECT_URI: str = "http://localhost:8000/api/v1/auth/oauth/callback"
+
+    # LLM
+    LLM_PROVIDER: str = "gemini"
+    LLM_API_KEY: str = ""
+    LLM_MODEL: str = "gemini-2.5-flash"
     
     # CORS Origins
     BACKEND_CORS_ORIGINS: List[str] = [
