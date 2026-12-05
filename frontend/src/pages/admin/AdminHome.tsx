@@ -54,7 +54,7 @@ export default function AdminHome() {
       <div className="grid gap-3 md:grid-cols-3">
         {d.departments.map((dep, i) => (
           <motion.div key={dep.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06, duration: 0.7, ease: EASE }}>
-            <Sheet tone="stack" label={`${dep.code} · HOD ${dep.hod ?? "unassigned"}`} title={dep.name}>
+            <Sheet tone="stack" label={dep.code} title={dep.name}>
               <div className="grid grid-cols-3 gap-3">
                 {([["Students", dep.students], ["Mentors", dep.mentors], ["Waiting", dep.unassigned]] as const).map(([label, value]) => (
                   <div key={label}>
@@ -77,8 +77,8 @@ export default function AdminHome() {
           </ul>
         </Sheet></Reveal>
         <Reveal delay={0.05}><Sheet label="People" title="Accounts by role" action={<Link to="/admin/users" className="inline-flex items-center gap-1 text-xs text-pen hover:underline">Manage <ArrowRight size={12} /></Link>}>
-          <div className="grid grid-cols-4 gap-3">
-            {(["student", "mentor", "hod", "admin"] as const).map((r) => <div key={r}><div className="readout">{r}</div><div className="font-display text-3xl">{d.roles[r] ?? 0}</div></div>)}
+          <div className="grid grid-cols-3 gap-3">
+            {(["student", "mentor", "admin"] as const).map((r) => <div key={r}><div className="readout">{r}</div><div className="font-display text-3xl">{d.roles[r] ?? 0}</div></div>)}
           </div>
           <p className="mt-4 text-sm text-graphite">{d.logins_provisioned} people have sign-in access. Students without access still appear in mentoring and analytics.</p>
         </Sheet></Reveal>

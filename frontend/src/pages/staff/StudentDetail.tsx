@@ -78,8 +78,8 @@ export default function StudentDetail() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="soft" icon={<Sparkles size={15} />} onClick={() => askCompanion(`Brief me on ${p.usn}`)}>Brief me</Button>
-          {(role === "mentor" || role === "hod") && ov.mentor && <Button variant="ink" icon={<CalendarPlus size={15} />} onClick={() => setSchedule(true)}>Schedule</Button>}
-          {(role === "hod" || role === "admin") && <Button icon={<Shuffle size={15} />} onClick={() => setAssign(true)}>{ov.mentor ? "Reassign" : "Assign mentor"}</Button>}
+          {role === "mentor" && ov.mentor && <Button variant="ink" icon={<CalendarPlus size={15} />} onClick={() => setSchedule(true)}>Schedule</Button>}
+          {role === "admin" && <Button icon={<Shuffle size={15} />} onClick={() => setAssign(true)}>{ov.mentor ? "Reassign" : "Assign mentor"}</Button>}
           <a href={`mailto:${p.email}`}><Button variant="ghost" icon={<Mail size={15} />}>Email</Button></a>
         </div>
       </header>

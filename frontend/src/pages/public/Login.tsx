@@ -10,7 +10,6 @@ import { Wordmark } from "@/app/Shell";
 const DEMO = [
   { role: "Student", email: "student@mentoros.demo", who: "Aarav Kulkarni · CSE sem 5" },
   { role: "Mentor", email: "mentor@mentoros.demo", who: "Dr. Meera Iyer · CSE" },
-  { role: "HOD", email: "hod@mentoros.demo", who: "Dr. Rajesh Deshpande · CSE" },
   { role: "Admin", email: "admin@mentoros.demo", who: "Ananya Rao · Institution" },
 ];
 
@@ -60,7 +59,7 @@ export default function Login() {
         </div>
         <motion.div className="m-auto w-full max-w-[400px] py-10" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: EASE }}>
           <h1 className="font-display text-[2.6rem] leading-none tracking-[-0.035em]">Sign in</h1>
-          <p className="mt-2 text-sm text-graphite">Students, mentors, HODs and admins all start here.</p>
+          <p className="mt-2 text-sm text-graphite">Students, mentors and admins all start here.</p>
 
           {!authConfigured && <div className="mt-6 rounded-md bg-watch-wash px-4 py-3 text-sm text-watch">Sign-in isn’t configured for this deployment (missing Supabase keys).</div>}
           {status === "error" && authError && (
