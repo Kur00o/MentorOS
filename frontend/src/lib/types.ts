@@ -1,4 +1,4 @@
-export type Role = "student" | "mentor" | "hod" | "admin";
+export type Role = "student" | "mentor" | "admin";
 export type Band = "green" | "amber" | "coral" | "insufficient_data";
 export type Pillar = "attendance" | "academic" | "engagement" | "placement";
 
