@@ -34,7 +34,7 @@ export default function AdminHome() {
         <Readout label="At risk" value={d.kpis.at_risk} tone="amber" hint={`${d.kpis.coral} critical`} />
         <Readout label="High alerts" value={d.kpis.high_alerts} tone="coral" />
         <Readout label="Unassigned" value={d.kpis.unassigned} />
-        <Readout label="Active · 7 days" value={d.active_7d} hint="people who signed in" className="col-span-2 lg:col-span-1" />
+        <Readout label="Active · 7 days" value={d.active_7d} hint="people who signed in" />
       </div>
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.6fr_1fr]">
         <Sheet label="All departments" title="Cohort strata"><CohortStrata data={d.trend} height={230} /><div className="mt-4"><BandStrata counts={d.bands} /></div></Sheet>
@@ -55,7 +55,14 @@ export default function AdminHome() {
         {d.departments.map((dep, i) => (
           <motion.div key={dep.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06, duration: 0.7, ease: EASE }}>
             <Sheet tone="stack" label={`${dep.code} · HOD ${dep.hod ?? "unassigned"}`} title={dep.name}>
-              <div className="text-sm text-graphite">{dep.students} students · {dep.mentors} mentors · {dep.unassigned} waiting</div>
+              <div className="grid grid-cols-3 gap-3">
+                {([["Students", dep.students], ["Mentors", dep.mentors], ["Waiting", dep.unassigned]] as const).map(([label, value]) => (
+                  <div key={label}>
+                    <div className="readout">{label}</div>
+                    <div className="font-display text-2xl leading-none">{value}</div>
+                  </div>
+                ))}
+              </div>
               <div className="mt-4"><BandStrata counts={dep.bands} height={8} showLegend={false} /></div>
             </Sheet>
           </motion.div>
