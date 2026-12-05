@@ -17,7 +17,7 @@ export function MeetingCard({ m, perspective, onLog, compact }: { m: Meeting; pe
   const Icon = MODE_ICON[m.mode];
   const d = new Date(m.scheduled_at);
   const upcoming = d.getTime() > Date.now() - 3600_000 && ["scheduled", "requested"].includes(m.status);
-  const canLog = perspective === "staff" && me?.role !== "hod" && m.status === "scheduled" && d.getTime() < Date.now() + 3600_000 && !m.log;
+  const canLog = perspective === "staff" && m.status === "scheduled" && d.getTime() < Date.now() + 3600_000 && !m.log;
   const confirm = useAction(() => api.patch(`/mentoring/meetings/${m.id}`, { status: "scheduled" }), { success: "Meeting confirmed", invalidate: STAFF_INVALIDATE });
   const cancel = useAction(() => api.patch(`/mentoring/meetings/${m.id}`, { status: "cancelled" }), { success: "Meeting cancelled", invalidate: STAFF_INVALIDATE });
   const noShow = useAction(() => api.patch(`/mentoring/meetings/${m.id}`, { status: "no_show" }), { success: "Marked as no-show", invalidate: STAFF_INVALIDATE });
@@ -188,7 +188,7 @@ export function LogDialog({ meeting, onOpenChange }: { meeting: Meeting | null; 
           </Field>
           <Field label="Follow up on"><Input type="date" value={follow} onChange={(e) => setFollow(e.target.value)} /></Field>
         </div>
-        <Field label="Private note" hint="Only mentors, HODs and admins see this."><Textarea value={priv} onChange={(e) => setPriv(e.target.value)} className="min-h-[64px]" /></Field>
+        <Field label="Private note" hint="Only mentors and admins see this."><Textarea value={priv} onChange={(e) => setPriv(e.target.value)} className="min-h-[64px]" /></Field>
       </div>
     </Dialog>
   );

@@ -359,7 +359,6 @@ export interface Institution {
     id: number;
     code: string;
     name: string;
-    hod: string | null;
     students: number;
     avg_score: number | null;
     bands: Record<Band, number>;

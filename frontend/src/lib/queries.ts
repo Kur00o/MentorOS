@@ -20,7 +20,7 @@ export const useDeptAnalytics = (department_id?: number) =>
   useQuery({ queryKey: ["analytics", department_id ?? "own"], queryFn: () => api.get<DepartmentAnalytics>(`/analytics/department${qs({ department_id })}`) });
 export const useInstitution = () => useQuery({ queryKey: ["institution"], queryFn: () => api.get<Institution>("/analytics/institution") });
 export const useDepartments = (enabled = true) =>
-  useQuery({ queryKey: ["departments"], enabled, queryFn: () => api.get<{ id: number; code: string; name: string; hod: string | null; hod_user_id: number | null; students: number; mentors: number; subjects: number; is_synthetic: boolean }[]>("/admin/departments"), staleTime: 300_000 });
+  useQuery({ queryKey: ["departments"], enabled, queryFn: () => api.get<{ id: number; code: string; name: string; students: number; mentors: number; subjects: number; is_synthetic: boolean }[]>("/admin/departments"), staleTime: 300_000 });
 
 /** Mutation with toast feedback and cache invalidation. */
 export function useAction<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>, opts: { success?: string | ((r: TRes) => string); invalidate?: QueryKey[]; onSuccess?: (r: TRes) => void } = {}) {
