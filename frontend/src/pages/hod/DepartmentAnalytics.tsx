@@ -1,22 +1,18 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { RefreshCw, Sparkles } from "lucide-react";
+import { Construction, RefreshCw, Sparkles } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { BAND, PILLARS, cn, num, RULE_LABEL } from "@/lib/format";
 import { STAFF_INVALIDATE, useAction, useDepartments, useDeptAnalytics } from "@/lib/queries";
-import { Avatar, Button, Delta, ErrorNote, Meter, PageHeader, Readout, Reveal, Select, Sheet } from "@/ui/core";
+import { Avatar, Button, Delta, Empty, ErrorNote, Meter, PageHeader, Readout, Reveal, Select, Sheet } from "@/ui/core";
 import { BandHeatmap, BandStrata, BarList, CohortStrata, Funnel, Histogram, SignalTrace } from "@/ui/charts";
 import { RosterTable } from "@/features/students/RosterTable";
 import { PageSkeleton } from "@/pages/student/StudentHome";
 import { askCompanion } from "@/pages/staff/StudentDetail";
 
-function ComingSoon({ label }: { label: string }) {
-  return (
-    <Sheet label={label} title="Coming Soon">
-      <p className="py-12 text-center text-sm text-graphite">This visualization is coming soon.</p>
-    </Sheet>
-  );
+function ComingSoon() {
+  return <Empty icon={<Construction size={18} />} title="Coming soon" body="This visualization is being prepared for your institution." />;
 }
 
 export default function DepartmentAnalytics() {
@@ -56,34 +52,38 @@ export default function DepartmentAnalytics() {
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.6fr_1fr]">
-        {isAdmin ? <ComingSoon label="Cohort strata" /> : <Sheet label="Cohort strata" title="How the department moved, week by week" action={<span className="readout hidden sm:block">count of students per band</span>}>
-          <CohortStrata data={a.trend} height={240} />
-          <div className="mt-4"><BandStrata counts={a.bands} /></div>
-        </Sheet>}
-        {isAdmin ? <ComingSoon label="Department signal" /> : <Sheet label="Department signal" title="Average score trace">
-          {avgTrace.length > 1 && <SignalTrace points={avgTrace} height={200} />}
-          <div className="mt-5 grid grid-cols-2 gap-x-5 gap-y-3">
-            {PILLARS.map((p) => (
-              <div key={p.key}>
-                <div className="mb-1 flex justify-between text-[13px]"><span className="text-ink-soft">{p.label}</span><span className="tnum font-medium">{num(a.components[p.key], 0)}</span></div>
-                <Meter value={a.components[p.key]} />
-              </div>
-            ))}
-          </div>
-        </Sheet>}
+        <Sheet label="Cohort strata" title="How the department moved, week by week" action={isAdmin ? undefined : <span className="readout hidden sm:block">count of students per band</span>}>
+          {isAdmin ? <ComingSoon /> : <>
+            <CohortStrata data={a.trend} height={240} />
+            <div className="mt-4"><BandStrata counts={a.bands} /></div>
+          </>}
+        </Sheet>
+        <Sheet label="Department signal" title="Average score trace">
+          {isAdmin ? <ComingSoon /> : <>
+            {avgTrace.length > 1 && <SignalTrace points={avgTrace} height={200} />}
+            <div className="mt-5 grid grid-cols-2 gap-x-5 gap-y-3">
+              {PILLARS.map((p) => (
+                <div key={p.key}>
+                  <div className="mb-1 flex justify-between text-[13px]"><span className="text-ink-soft">{p.label}</span><span className="tnum font-medium">{num(a.components[p.key], 0)}</span></div>
+                  <Meter value={a.components[p.key]} />
+                </div>
+              ))}
+            </div>
+          </>}
+        </Sheet>
       </div>
 
-      {isAdmin ? <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <ComingSoon label="Semester × band" />
-        <ComingSoon label="Distribution" />
-        <ComingSoon label="Early warnings" />
-      </div> : <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_1fr_1fr]">
-        <Reveal><Sheet label="Semester × band" title="Where risk concentrates"><BandHeatmap rows={a.semesters} /></Sheet></Reveal>
-        <Reveal delay={0.05}><Sheet label="Distribution" title="Score histogram"><Histogram data={a.score_distribution} height={190} /></Sheet></Reveal>
-        <Reveal delay={0.1}><Sheet label="Early warnings" title="Most common alerts">
-          <BarList rows={a.alert_rules.slice(0, 6).map((r) => ({ label: RULE_LABEL[r.rule] ?? r.rule, value: r.count }))} unit="" max={Math.max(1, ...a.alert_rules.map((r) => r.count))} colorFor={() => BAND.amber.ink} />
+      <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_1fr_1fr]">
+        <Reveal><Sheet label="Semester × band" title="Where risk concentrates">
+          {isAdmin ? <ComingSoon /> : <BandHeatmap rows={a.semesters} />}
         </Sheet></Reveal>
-      </div>}
+        <Reveal delay={0.05}><Sheet label="Distribution" title="Score histogram">
+          {isAdmin ? <ComingSoon /> : <Histogram data={a.score_distribution} height={190} />}
+        </Sheet></Reveal>
+        <Reveal delay={0.1}><Sheet label="Early warnings" title="Most common alerts">
+          {isAdmin ? <ComingSoon /> : <BarList rows={a.alert_rules.slice(0, 6).map((r) => ({ label: RULE_LABEL[r.rule] ?? r.rule, value: r.count }))} unit="" max={Math.max(1, ...a.alert_rules.map((r) => r.count))} colorFor={() => BAND.amber.ink} />}
+        </Sheet></Reveal>
+      </div>
 
       <Reveal className="mt-4">
         <Sheet label="Mentor workload" title="Load, coverage and outcomes" pad={false}>
