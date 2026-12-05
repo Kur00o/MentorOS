@@ -1,4 +1,4 @@
-import { Activity, AlarmClock, BarChart3, BookOpenCheck, Briefcase, Building2, CalendarDays, ClipboardList, Database, FileDown, GaugeCircle, Network, ScrollText, ShieldCheck, Shuffle, Users, UserRound, type LucideIcon } from "lucide-react";
+import { Activity, AlarmClock, BarChart3, BookOpenCheck, Briefcase, Building2, CalendarDays, ClipboardList, Database, GaugeCircle, Network, ScrollText, ShieldCheck, Shuffle, Users, UserRound, type LucideIcon } from "lucide-react";
 import type { Role } from "@/lib/types";
 
 export interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; mobile?: boolean }
@@ -18,14 +18,6 @@ export const NAV: Record<Role, NavItem[]> = {
     { to: "/mentor/meetings", label: "Meetings", icon: CalendarDays, mobile: true },
     { to: "/mentor/alerts", label: "Alerts", icon: AlarmClock, mobile: true },
   ],
-  hod: [
-    { to: "/hod", label: "Department", icon: BarChart3, end: true, mobile: true },
-    { to: "/hod/students", label: "Students", icon: Users, mobile: true },
-    { to: "/hod/allocation", label: "Allocation", icon: Shuffle, mobile: true },
-    { to: "/hod/alerts", label: "Alerts", icon: AlarmClock },
-    { to: "/hod/meetings", label: "Meetings", icon: CalendarDays },
-    { to: "/hod/reports", label: "Data & reports", icon: FileDown, mobile: true },
-  ],
   admin: [
     { to: "/admin", label: "Institution", icon: Building2, end: true, mobile: true },
     { to: "/admin/users", label: "People", icon: UserRound, mobile: true },
@@ -38,4 +30,4 @@ export const NAV: Record<Role, NavItem[]> = {
   ],
 };
 
-export const ROLE_LABEL: Record<Role, string> = { student: "Student", mentor: "Mentor", hod: "Head of Department", admin: "Administrator" };
+export const ROLE_LABEL: Record<Role, string> = { student: "Student", mentor: "Mentor", admin: "Administrator" };

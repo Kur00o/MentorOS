@@ -78,8 +78,6 @@ function Callback() {
   return <Splash />;
 }
 
-const staff = (r: Role) => r === "admin" ? ["admin"] as Role[] : [r];
-
 export default function App() {
   return (
     <Suspense fallback={<Splash />}>
@@ -97,22 +95,12 @@ export default function App() {
           <Route path="/student/profile" element={<StudentProfile />} />
         </Route>
 
-        <Route element={<RequireRole roles={staff("mentor")}><Shell /></RequireRole>}>
+        <Route element={<RequireRole roles={["mentor"]}><Shell /></RequireRole>}>
           <Route path="/mentor" element={<MentorToday />} />
           <Route path="/mentor/mentees" element={<Roster />} />
           <Route path="/mentor/students/:id" element={<StudentDetail />} />
           <Route path="/mentor/meetings" element={<MeetingsBoard />} />
           <Route path="/mentor/alerts" element={<AlertsBoard />} />
-        </Route>
-
-        <Route element={<RequireRole roles={staff("hod")}><Shell /></RequireRole>}>
-          <Route path="/hod" element={<DepartmentAnalytics />} />
-          <Route path="/hod/students" element={<Roster />} />
-          <Route path="/hod/students/:id" element={<StudentDetail />} />
-          <Route path="/hod/allocation" element={<Allocation />} />
-          <Route path="/hod/alerts" element={<AlertsBoard />} />
-          <Route path="/hod/meetings" element={<MeetingsBoard />} />
-          <Route path="/hod/reports" element={<DataReports />} />
         </Route>
 
         <Route element={<RequireRole roles={["admin"]}><Shell /></RequireRole>}>
