@@ -67,7 +67,7 @@ class Meeting(Base, TimestampMixin, ProvenanceMixin):
     __table_args__ = (
         CheckConstraint("mode in ('in_person','video','phone')", name="mode"),
         CheckConstraint("status in ('requested','scheduled','completed','cancelled','no_show')", name="status"),
-        CheckConstraint("requested_by in ('mentor','student','hod','system')", name="requested_by"),
+        CheckConstraint("requested_by in ('mentor','student','admin','system')", name="requested_by"),
         CheckConstraint("duration_minutes between 5 and 240", name="duration"),
     )
 
@@ -83,7 +83,7 @@ class MeetingLog(Base, ProvenanceMixin):
     action_items: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     student_mood: Mapped[Optional[str]] = mapped_column(String(16))
     follow_up_on: Mapped[Optional[date]] = mapped_column(Date)
-    private_notes: Mapped[Optional[str]] = mapped_column(Text)  # mentor/HOD only, never shown to the student
+    private_notes: Mapped[Optional[str]] = mapped_column(Text)  # staff only, never shown to the student
     logged_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     logged_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 

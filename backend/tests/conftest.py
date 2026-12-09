@@ -141,11 +141,6 @@ def as_mentor(client, db):
 
 
 @pytest.fixture()
-def as_hod(client, db):
-    return Actor(client, _user(db, "hod@mentoros.demo"))
-
-
-@pytest.fixture()
 def as_admin(client, db):
     return Actor(client, _user(db, "admin@mentoros.demo"))
 

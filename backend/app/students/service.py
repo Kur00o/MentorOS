@@ -1,5 +1,5 @@
 """Builds the Student 360° payload (used by the student's own dashboard and
-by mentors/HODs/admins), plus compact list rows."""
+by mentors/admins), plus compact list rows."""
 from __future__ import annotations
 
 from collections import defaultdict
@@ -258,7 +258,7 @@ def build_overview(db: Session, student: Student, viewer: Principal) -> dict:
     }
 
     # Feature availability is data-driven for student and mentor views.
-    # HOD/Admin retain the existing full response.
+    # Admin retains the existing full response.
     restricted_view = viewer.role in ("student", "mentor")
 
     attendance_available = any(rec.total_classes > 0 for rec, _ in att_rows)

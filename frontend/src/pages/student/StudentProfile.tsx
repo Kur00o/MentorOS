@@ -71,7 +71,7 @@ export default function StudentProfile() {
           <ProfileForm ov={ov} />
         </div>
         <Sheet tone="stack" label="DPDP Act 2023" title="Data sharing consent">
-          <p className="text-sm text-graphite">Your mentor and HOD always see your records for institutional mentoring. These switches control accreditation exports and sharing outside the department.</p>
+          <p className="text-sm text-graphite">Your mentor and administrators always see your records for institutional mentoring. These switches control accreditation exports and sharing outside the department.</p>
           {ov.profile.is_under_18 && <div className="mt-4 flex items-start gap-2 rounded-md bg-watch-wash px-3 py-2.5 text-sm text-watch"><Lock size={15} className="mt-0.5" />You’re under 18, so verifiable parental consent is required. Contact the admin office to change these.</div>}
           <ul className="mt-5 divide-y divide-rule/10">
             {(Object.keys(CONSENT_COPY) as (keyof typeof CONSENT_COPY)[]).map((k) => {

@@ -394,11 +394,9 @@ def test_import_into_demo_department_then_remove_demo_data(iso_db, cfg):
     dept = Department(code="AAA", name="Demo Department", **tag)
     iso_db.add(dept)
     iso_db.flush()
-    hod = User(email="hod@demo.test", full_name="Demo Hod", role="hod", department_id=dept.id, **tag)
     mu = User(email="mentor@demo.test", full_name="Demo Mentor", role="mentor", department_id=dept.id, **tag)
-    iso_db.add_all([hod, mu])
+    iso_db.add(mu)
     iso_db.flush()
-    dept.hod_user_id = hod.id
     dm = Mentor(user_id=mu.id, department_id=dept.id, **tag)
     iso_db.add(dm)
     iso_db.flush()
@@ -413,7 +411,7 @@ def test_import_into_demo_department_then_remove_demo_data(iso_db, cfg):
 
     counts = purge_synthetic(iso_db)
     iso_db.commit()
-    assert counts["students"] == 1 and counts["mentors"] == 1 and counts["users"] == 2 and counts["departments"] == 0
+    assert counts["students"] == 1 and counts["mentors"] == 1 and counts["users"] == 1 and counts["departments"] == 0
     assert iso_db.scalar(select(func.count(Student.id)).where(Student.is_synthetic.is_(True))) == 0
     assert (iso_db.scalar(select(func.count(Student.id))), iso_db.scalar(select(func.count(Mentor.id)))) == real
     assert iso_db.get(Department, dept.id) is not None
@@ -439,12 +437,12 @@ def test_blank_never_overwrites_and_staff_roles_are_kept(iso_db, cfg):
     dept = Department(code="AAA", name="Department A")
     iso_db.add(dept)
     iso_db.flush()
-    hod = User(email="Meena.Kale@college.test", full_name="Dr Meena Kale", role="hod", department_id=dept.id)
-    iso_db.add(hod)
+    staff = User(email="Meena.Kale@college.test", full_name="Dr Meena Kale", role="admin", department_id=dept.id)
+    iso_db.add(staff)
     iso_db.commit()
     _load(iso_db, cfg, main=MAIN, side=SIDE)
-    iso_db.refresh(hod)
-    assert hod.role == "hod" and hod.full_name == "Dr Meena Kale"  # existing account: role and name untouched
+    iso_db.refresh(staff)
+    assert staff.role == "admin" and staff.full_name == "Dr Meena Kale"  # existing account: role and name untouched
     assert iso_db.scalar(select(func.count(User.id)).where(func.lower(User.email) == "meena.kale@college.test")) == 1
     # second import without the SIDE file: contact details must survive
     _load(iso_db, cfg, main=MAIN)

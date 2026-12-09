@@ -88,7 +88,6 @@ const PILLARS = [
 const DESKS = [
   { role: "Student", line: "See your own trace, what’s pulling it down, and exactly how many classes you can or can’t miss.", to: "student" },
   { role: "Mentor", line: "A morning queue of who needs you, a brief before every meeting, and notes that turn into action items.", to: "mentor" },
-  { role: "Head of Department", line: "The whole cohort as strata over time, mentor workload, hardest subjects, and one-click allocation.", to: "hod" },
   { role: "Administrator", line: "People, imports from ERP/LMS, accreditation-ready exports and an audit log for every sensitive view.", to: "admin" },
 ];
 
@@ -151,7 +150,7 @@ export default function Landing() {
 
       <section id="desks" className="bg-ink text-paper">
         <div className="mx-auto max-w-[1440px] px-5 py-20 sm:px-10 sm:py-28">
-          <div className="readout !text-paper/50">Four desks · one signal</div>
+          <div className="readout !text-paper/50">Three desks · one signal</div>
           <h2 className="mt-3 max-w-3xl font-display text-[clamp(2rem,1.4rem+2vw,3.4rem)] leading-[0.98] tracking-[-0.035em]">Everyone looks at the same trace — from where they sit.</h2>
           <ul className="mt-12">
             {DESKS.map((d, i) => (

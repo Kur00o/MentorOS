@@ -16,7 +16,7 @@ This document specifies the exact matching, balancing, and priority rules govern
 - **Verification**:
   $$\text{Count}(\text{student} \in \text{mentor.students}) < \text{mentor.max\_mentees}$$
 - **Default capacity**: 20 students per mentor.
-- **Override**: Admins can adjust `mentor.max_mentees` individually (e.g. senior HODs might have a lower cap like 10, whereas full-time mentors might take up to 30).
+- **Override**: Admins can adjust `mentor.max_mentees` individually (e.g. senior faculty might have a lower cap like 10, whereas full-time mentors might take up to 30).
 - **Enforcement**: If a manual or automatic allocation request would push a mentor beyond their capacity cap, the API must return `HTTP 400 Bad Request`.
 
 ---
@@ -34,6 +34,6 @@ When triggering automatic cohort allocation, the system distributes unassigned s
 ---
 
 ## 4. Rule: Prioritization by Risk
-To optimize student success rates, HOD reviews must prioritize allocation actions:
+To optimize student success rates, admin allocation reviews must prioritize allocation actions:
 - Students flagged as **Coral** (Critical) or **Amber** (At-risk) who are unassigned must be matched first.
-- The system should flag and highlight unassigned students in risk categories on the HOD dashboard roster workspace.
+- The system should flag and highlight unassigned students in risk categories on the admin allocation workspace.

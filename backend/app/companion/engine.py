@@ -199,7 +199,7 @@ def student_reply(db: Session, p: Principal, intent: str, message: str) -> Reply
     if intent == "meeting":
         mentor = ov["mentor"]
         if not mentor:
-            return Reply("You don't have a mentor assigned yet. Your HOD runs allocation and prioritises at-risk students first.", intent, facts=facts)
+            return Reply("You don't have a mentor assigned yet. Your institution runs allocation and prioritises at-risk students first.", intent, facts=facts)
         lines = [f"Your mentor is **{mentor['name']}** ({mentor['designation']}{', ' + mentor['office'] if mentor.get('office') else ''})."]
         up = ov["meetings"]["upcoming"]
         cards = []
@@ -326,8 +326,8 @@ def staff_reply(db: Session, p: Principal, intent: str, message: str) -> Reply:
             f"- {m.scheduled_at.strftime('%a %d %b %H:%M')} — {names.get(m.student_id)}: {m.title}{' *(requested)*' if m.status == 'requested' else ''}" for m in meetings]
         return Reply("\n".join(lines), intent, suggestions=[f"Brief me on {names.get(meetings[0].student_id, '').split()[0]}"])
 
-    if p.role in ("hod", "admin") and intent in ("department", "workload", "subjects", "placement", "help", "improve"):
-        a = department_analytics(db, p.department_id if p.role == "hod" else None)
+    if p.role == "admin" and intent in ("department", "workload", "subjects", "placement", "help", "improve"):
+        a = department_analytics(db, None)
         k = a["kpis"]
         scope = a["department"]["name"] if a["department"] else "the institution"
         if intent == "workload":
@@ -389,7 +389,6 @@ def staff_reply(db: Session, p: Principal, intent: str, message: str) -> Reply:
 HELP = {
     "student": ["How am I doing?", "How many classes can I miss?", "What should I focus on?", "What if my SGPA was 8.5?"],
     "mentor": ["Who needs attention?", "Brief me on my next meeting", "What's on my calendar?", "How is the score calculated?"],
-    "hod": ["Department summary", "Which mentor is overloaded?", "Which subjects are hardest?", "Who needs attention?"],
     "admin": ["System status", "Institution summary", "Who needs attention?", "How does consent work?"],
 }
 

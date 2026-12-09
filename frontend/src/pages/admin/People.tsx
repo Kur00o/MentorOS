@@ -20,14 +20,14 @@ function CreateUser({ open, onOpenChange, onCreated }: { open: boolean; onOpenCh
   const save = useAction(() => api.post<{ user: UserRow; temporary_password: string | null }>("/admin/users", {
     email: f.email, full_name: f.full_name, role: f.role, department_id: f.department_id ? Number(f.department_id) : undefined, provision_login: f.provision_login,
     ...(f.role === "student" ? { usn: f.usn, semester: Number(f.semester), section: f.section || undefined } : {}),
-    ...(f.role === "mentor" || f.role === "hod" ? { designation: f.designation || undefined, max_mentees: Number(f.max_mentees) } : {}),
+    ...(f.role === "mentor" ? { designation: f.designation || undefined, max_mentees: Number(f.max_mentees) } : {}),
   }), { success: "Account created", invalidate: [["users"], ["institution"]], onSuccess: (r) => { onOpenChange(false); onCreated(r.temporary_password, r.user.email); } });
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title="Add a person" description="Accounts are only ever created by admins. With sign-in access, a temporary password is shown once."
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button variant="ink" loading={save.isPending} onClick={() => save.mutate(undefined)}>Create account</Button></>}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Role" className="sm:col-span-2">
-          <Segmented layoutId="new-role" value={f.role} onChange={(v) => setF({ ...f, role: v })} options={(["student", "mentor", "hod", "admin"] as Role[]).map((r) => ({ value: r, label: r === "hod" ? "HOD" : r[0].toUpperCase() + r.slice(1) }))} />
+          <Segmented layoutId="new-role" value={f.role} onChange={(v) => setF({ ...f, role: v })} options={(["student", "mentor", "admin"] as Role[]).map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1) }))} />
         </Field>
         <Field label="Full name"><Input value={f.full_name} onChange={set("full_name")} /></Field>
         <Field label="Email"><Input type="email" value={f.email} onChange={set("email")} /></Field>
@@ -40,7 +40,7 @@ function CreateUser({ open, onOpenChange, onCreated }: { open: boolean; onOpenCh
           <Field label="USN"><Input value={f.usn} onChange={set("usn")} /></Field>
           <div className="grid grid-cols-2 gap-3"><Field label="Semester"><Select value={f.semester} onChange={set("semester")}>{[1, 2, 3, 4, 5, 6, 7, 8].map((s) => <option key={s}>{s}</option>)}</Select></Field><Field label="Section"><Input value={f.section} onChange={set("section")} maxLength={4} /></Field></div>
         </>)}
-        {(f.role === "mentor" || f.role === "hod") && (<>
+        {f.role === "mentor" && (<>
           <Field label="Designation"><Input value={f.designation} onChange={set("designation")} placeholder="Assistant Professor" /></Field>
           <Field label="Mentee capacity"><Input type="number" min={0} max={60} value={f.max_mentees} onChange={set("max_mentees")} /></Field>
         </>)}
@@ -71,7 +71,7 @@ export default function People() {
         <div className="flex flex-col gap-3 border-b border-rule/10 p-4 md:flex-row md:items-center">
           <div className="relative flex-1"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-graphite" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or email" className="pl-9" /></div>
           <Segmented layoutId="role-filter" value={role} onChange={(v) => { setRole(v); setPage(1); }}
-            options={[{ value: "all", label: "All" }, ...(["student", "mentor", "hod", "admin"] as Role[]).map((r) => ({ value: r, label: r === "hod" ? "HOD" : r[0].toUpperCase() + r.slice(1), count: data?.counts[r] }))]} />
+            options={[{ value: "all", label: "All" }, ...(["student", "mentor", "admin"] as Role[]).map((r) => ({ value: r, label: r[0].toUpperCase() + r.slice(1), count: data?.counts[r] }))]} />
         </div>
         {error ? <div className="p-4"><ErrorNote error={error} retry={() => refetch()} /></div> : isLoading ? <div className="space-y-2 p-4">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-12" />)}</div> : data?.items.length ? (
           <div className="overflow-x-auto">
@@ -81,14 +81,14 @@ export default function People() {
                 {data.items.map((u) => (
                   <tr key={u.id} className="border-b border-rule/[0.07] hover:bg-sheet-raised">
                     <td className="px-4 py-2.5"><div className="flex items-center gap-3"><Avatar name={u.full_name} src={u.avatar_url} size={30} /><div className="min-w-0"><div className="truncate font-medium">{u.full_name}{!u.is_active && <Badge tone="critical" className="ml-2">inactive</Badge>}</div><div className="truncate text-xs text-graphite">{u.email}{u.usn ? ` · ${u.usn}` : ""}</div></div></div></td>
-                    <td className="px-4"><Badge tone={u.role === "admin" ? "ink" : u.role === "hod" ? "pen" : "neutral"}>{u.role}</Badge></td>
+                    <td className="px-4"><Badge tone={u.role === "admin" ? "ink" : "neutral"}>{u.role}</Badge></td>
                     <td className="px-4 text-graphite">{u.department ?? "—"}</td>
                     <td className="px-4">{u.has_login ? <Badge tone="thrive">sign-in</Badge> : <span className="text-xs text-graphite">record only</span>}</td>
                     <td className="px-4 text-xs text-graphite">{relative(u.last_login_at)}</td>
                     <td className="px-4 text-right">
                       <DropMenu trigger={<button aria-label="Actions" className="grid h-8 w-8 place-items-center rounded-md hover:bg-ink/5"><MoreHorizontal size={16} /></button>} items={[
                         { label: u.has_login ? "Reset sign-in password" : "Give sign-in access", icon: <KeyRound size={14} />, onSelect: () => provision.mutate(u) },
-                        ...(u.role !== "student" ? (["mentor", "hod", "admin"] as const).filter((r) => r !== u.role).map((r) => ({ label: `Make ${r === "hod" ? "HOD" : r}`, onSelect: () => update.mutate({ id: u.id, body: { role: r } }) })) : []),
+                        ...(u.role !== "student" ? (["mentor", "admin"] as const).filter((r) => r !== u.role).map((r) => ({ label: `Make ${r}`, onSelect: () => update.mutate({ id: u.id, body: { role: r } }) })) : []),
                         "sep" as const,
                         { label: u.is_active ? "Deactivate" : "Reactivate", danger: u.is_active, onSelect: () => update.mutate({ id: u.id, body: { is_active: !u.is_active } }) },
                       ]} />

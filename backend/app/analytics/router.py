@@ -208,7 +208,7 @@ def department_analytics(db: Session, dept_id: Optional[int]) -> dict:
 
 
 @router.get("/department")
-def department(department_id: Optional[int] = None, p: Principal = Depends(require_roles("hod", "admin")), db: Session = Depends(get_db)):
+def department(department_id: Optional[int] = None, p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     return department_analytics(db, require_department_scope(p, department_id))
 
 
@@ -222,7 +222,7 @@ def institution(p: Principal = Depends(require_roles("admin")), db: Session = De
         rows = db.execute(select(Student.risk_category, Student.success_score, Student.mentor_id).where(Student.department_id == d.id, Student.status == "active")).all()
         scores = [r[1] for r in rows if r[1] is not None]
         cards.append({
-            "id": d.id, "code": d.code, "name": d.name, "hod": d.hod.full_name if d.hod else None, "students": len(rows),
+            "id": d.id, "code": d.code, "name": d.name, "students": len(rows),
             "avg_score": _avg(scores), "bands": {b: sum(1 for r in rows if r[0] == b) for b in BANDS},
             "unassigned": sum(1 for r in rows if r[2] is None),
             "mentors": db.scalar(select(func.count(Mentor.id)).where(Mentor.department_id == d.id)) or 0,
