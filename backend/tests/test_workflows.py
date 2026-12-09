@@ -1,11 +1,13 @@
 """End-to-end API workflows across all three roles."""
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import func, select
 
 from backend.app.models import (Department, LmsActivity, Meeting, Mentor,
-                                PlacementProfile, RiskAlert, Student, StudentSuccessScore, User,)
+                                PlacementProfile, RiskAlert, Student, StudentConsent,
+                                StudentSuccessScore, User,)
 from backend.app.integrations import connectors, llm
 from backend.app.scoring import engine, formula, risk
 
@@ -321,6 +323,106 @@ def test_allocation_rules_enforced(as_admin, db, foreign_student):
     hist = as_admin.get(
         f"/api/v1/allocation/history?student_id={student.id}").json()
     assert hist[0]["reason"] == "Better fit" and hist[0]["ended_at"] is None
+    unassigned = as_admin.delete(f"/api/v1/allocation/students/{student.id}")
+    assert unassigned.status_code == 200
+    db.refresh(student)
+    assert student.mentor_id is None
+    assert as_admin.delete(f"/api/v1/allocation/students/{student.id}").status_code == 400
+
+
+def test_admin_student_deletion_cascades_and_removes_auth(as_admin, as_mentor, db, monkeypatch):
+    from backend.app.admin import router as admin_router
+
+    department = db.scalar(select(Department).where(Department.code == "ECE"))
+    suffix = uuid4().hex[:12]
+    user = User(
+        auth_user_id=f"auth-{suffix}",
+        email=f"delete-student-{suffix}@example.edu",
+        full_name="Student to delete",
+        role="student",
+        department_id=department.id,
+    )
+    db.add(user)
+    db.flush()
+    student = Student(
+        user_id=user.id,
+        usn=f"DELETE-{suffix}",
+        full_name=user.full_name,
+        department_id=department.id,
+        semester=1,
+    )
+    db.add(student)
+    db.flush()
+    student_id = student.id
+    user_id = user.id
+    db.add(StudentConsent(student_id=student.id, category="academic"))
+    db.commit()
+
+    auth_deletions = []
+    monkeypatch.setattr(admin_router.supabase_admin, "delete_auth_user", auth_deletions.append)
+
+    denied = as_mentor.delete(f"/api/v1/admin/students/{student_id}")
+    assert denied.status_code == 403
+
+    response = as_admin.delete(f"/api/v1/admin/students/{student_id}")
+    assert response.status_code == 200
+    assert auth_deletions == [f"auth-{suffix}"]
+    db.expire_all()
+    assert db.get(Student, student_id) is None
+    assert db.get(User, user_id) is None
+    assert db.scalar(select(StudentConsent.id).where(StudentConsent.student_id == student_id)) is None
+
+
+def test_student_delete_fails_closed_when_auth_admin_is_unavailable(as_admin, db):
+    department = db.scalar(select(Department).where(Department.code == "ECE"))
+    suffix = uuid4().hex[:12]
+    user = User(
+        auth_user_id=f"unavailable-{suffix}",
+        email=f"auth-unavailable-{suffix}@example.edu",
+        full_name="Student with Auth",
+        role="student",
+        department_id=department.id,
+    )
+    db.add(user)
+    db.flush()
+    user_id = user.id
+    student = Student(
+        user_id=user.id,
+        usn=f"AUTH-{suffix}",
+        full_name=user.full_name,
+        department_id=department.id,
+        semester=1,
+    )
+    db.add(student)
+    db.commit()
+    student_id = student.id
+
+    response = as_admin.delete(f"/api/v1/admin/students/{student_id}")
+    assert response.status_code == 503
+    db.expire_all()
+    assert db.get(Student, student_id) is not None
+    db.delete(db.get(Student, student_id))
+    db.delete(db.get(User, user_id))
+    db.commit()
+
+
+def test_admin_can_delete_student_without_login(as_admin, db):
+    department = db.scalar(select(Department).where(Department.code == "ECE"))
+    suffix = uuid4().hex[:12]
+    student = Student(
+        usn=f"NOLOGIN-{suffix}",
+        full_name="Student without a login",
+        department_id=department.id,
+        semester=1,
+    )
+    db.add(student)
+    db.commit()
+    student_id = student.id
+
+    response = as_admin.delete(f"/api/v1/admin/students/{student_id}")
+    assert response.status_code == 200
+    db.expire_all()
+    assert db.get(Student, student_id) is None
 
 
 # ── analytics ──────────────────────────────────────────────────────────────

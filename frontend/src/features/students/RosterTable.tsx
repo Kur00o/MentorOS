@@ -1,13 +1,15 @@
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowUp, MoreHorizontal, Trash2, UserMinus } from "lucide-react";
 import { motion } from "motion/react";
 import { useAuth } from "@/lib/auth";
 import { BAND, cn, date, num } from "@/lib/format";
 import type { StudentRow } from "@/lib/types";
 import { Avatar, BandChip, Delta, EASE } from "@/ui/core";
 import { MicroTrace } from "@/ui/charts";
+import { DropMenu } from "@/ui/overlay";
 
 export type SortKey = "score" | "attendance" | "cgpa" | "name" | "delta" | "semester";
+export type StudentActionKind = "transfer" | "unassign" | "delete";
 
 function Th({ label, k, sort, order, onSort, className }: { label: string; k?: SortKey; sort?: string; order?: string; onSort?: (k: SortKey) => void; className?: string }) {
   const active = k && sort === k;
@@ -22,8 +24,9 @@ function Th({ label, k, sort, order, onSort, className }: { label: string; k?: S
   );
 }
 
-export function RosterTable({ rows, sort, order, onSort, showMentor, showDept, showRiskMetrics = true, dense }: {
-  rows: StudentRow[]; sort?: string; order?: string; onSort?: (k: SortKey) => void; showMentor?: boolean; showDept?: boolean; showRiskMetrics?: boolean; dense?: boolean;
+export function RosterTable({ rows, sort, order, onSort, showMentor, showDept, showRiskMetrics = true, showActions, onStudentAction, dense }: {
+  rows: StudentRow[]; sort?: string; order?: string; onSort?: (k: SortKey) => void; showMentor?: boolean; showDept?: boolean; showRiskMetrics?: boolean;
+  showActions?: boolean; onStudentAction?: (student: StudentRow, action: StudentActionKind) => void; dense?: boolean;
 }) {
   const { me } = useAuth();
   const base = `/${me?.role}`;
@@ -42,6 +45,7 @@ export function RosterTable({ rows, sort, order, onSort, showMentor, showDept, s
             {showMentor && <Th label="Mentor" />}
             <Th label="Alerts" />
             <Th label="Last met" />
+            {showActions && <Th label="Actions" />}
           </tr>
         </thead>
         <tbody>
@@ -73,6 +77,14 @@ export function RosterTable({ rows, sort, order, onSort, showMentor, showDept, s
                 ) : <span className="text-xs text-graphite-light">—</span>}
               </td>}
               <td className="whitespace-nowrap px-3 text-xs text-graphite">{date(r.last_meeting_at)}{r.next_meeting_at && <span className="ml-1 text-pen">→ {date(r.next_meeting_at)}</span>}</td>
+              {showActions && <td className="px-3 text-right">
+                <DropMenu trigger={<button aria-label={`Actions for ${r.name}`} className="grid h-8 w-8 place-items-center rounded-md hover:bg-ink/5"><MoreHorizontal size={16} /></button>} items={[
+                  { label: <span className="text-pen-deep">Transfer Mentor</span>, icon: <ArrowLeftRight size={14} className="text-pen-deep" />, onSelect: () => onStudentAction?.(r, "transfer") },
+                  ...(r.mentor ? [{ label: "Unassign", icon: <UserMinus size={14} />, onSelect: () => onStudentAction?.(r, "unassign") }] : []),
+                  "sep" as const,
+                  { label: "Delete Student", icon: <Trash2 size={14} />, danger: true, onSelect: () => onStudentAction?.(r, "delete") },
+                ]} />
+              </td>}
             </motion.tr>
           ))}
         </tbody>
