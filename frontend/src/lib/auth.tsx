@@ -76,7 +76,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       error,
       async signIn(email, password) {
         if (!supabase) throw new ApiError(0, "not_configured", "Sign-in is not configured for this deployment.");
-        const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+        const address = email.trim().toLowerCase();
+        let { error: err } = await supabase.auth.signInWithPassword({ email: address, password });
+        if (err && /invalid login credentials/i.test(err.message)) {
+          // First sign-in of a profile without a login yet: the server creates the
+          // login if this is the default password for the person's role.
+          const created = await api.post("/auth/first-sign-in", { email: address, password }).then(() => true, () => false);
+          if (created) ({ error: err } = await supabase.auth.signInWithPassword({ email: address, password }));
+        }
         if (err) {
           const msg = /invalid login credentials/i.test(err.message) ? "That email and password don't match. Check for typos and try again." : err.message;
           throw new ApiError(err.status ?? 400, "auth_failed", msg);

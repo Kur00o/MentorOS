@@ -102,10 +102,13 @@ def _user_row(u: User, extra: Optional[dict] = None) -> dict:
 
 
 def _provision(u: User, password: Optional[str]) -> Optional[str]:
-    """Create/link the Supabase Auth identity. Returns the temp password (once)."""
+    """Create/link the Supabase Auth identity with an admin-set password (chosen,
+    role default or random). The person must choose their own at next sign-in.
+    Returns the password used."""
     temp = password or _temp_password()
     try:
-        auth_user = supabase_admin.create_or_update_auth_user(u.email, temp, full_name=u.full_name, role=u.role)
+        auth_user = supabase_admin.create_or_update_auth_user(u.email, temp, full_name=u.full_name, role=u.role,
+                                                              must_change_password=True)
     except supabase_admin.IntegrationUnavailable as exc:
         raise AppError(503, "auth_admin_unavailable", str(exc)) from exc
     except supabase_admin.SupabaseError as exc:
@@ -171,10 +174,14 @@ def create_user(body: UserCreate, request: Request, p: Principal = Depends(requi
     elif body.role == "mentor":
         db.add(Mentor(user_id=u.id, department_id=body.department_id, designation=body.designation or "Assistant Professor",
                       max_mentees=body.max_mentees if body.max_mentees is not None else 20))
-    temp = _provision(u, body.password) if body.provision_login else None
+    kind, temp = None, None
+    if body.provision_login:
+        default = settings.default_password(body.role)
+        kind = "chosen" if body.password else "default" if default else "temporary"
+        temp = _provision(u, body.password or default or None)
     db.commit()
-    audit(db, p.id, "user_create", "user", u.id, {"role": body.role, "provisioned": bool(temp)}, request)
-    return {"user": _user_row(u), "temporary_password": temp if temp and not body.password else None}
+    audit(db, p.id, "user_create", "user", u.id, {"role": body.role, "provisioned": bool(kind), "password": kind}, request)
+    return {"user": _user_row(u), "temporary_password": temp if kind == "temporary" else None, "password_kind": kind}
 
 
 @router.patch("/users/{user_id}")
@@ -237,8 +244,36 @@ def provision_login(user_id: int, body: ProvisionIn, request: Request, p: Princi
             sent = True
         except (supabase_admin.IntegrationUnavailable, supabase_admin.SupabaseError):
             sent = False
-    audit(db, p.id, "user_provision_login", "user", u.id, {"reset_email": sent}, request)
-    return {"user": _user_row(u), "temporary_password": None if body.password else temp, "reset_email_sent": sent}
+    audit(db, p.id, "user_provision_login", "user", u.id,
+          {"password": "chosen" if body.password else "temporary", "reset_email": sent}, request)
+    return {"user": _user_row(u), "temporary_password": None if body.password else temp, "reset_email_sent": sent,
+            "password_kind": "chosen" if body.password else "temporary"}
+
+
+@router.get("/password-defaults")
+def password_defaults(p: Principal = Depends(require_roles("admin"))):
+    """Which roles have a default password configured (never the values)."""
+    return {role: bool(settings.default_password(role)) for role in ("student", "mentor", "admin")}
+
+
+@router.post("/users/{user_id}/password/reset-default")
+def reset_password_to_default(user_id: int, request: Request, p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
+    """Set the account's password to its role default (also gives sign-in access
+    if it had none). The person must choose their own at next sign-in."""
+    u = db.get(User, user_id)
+    if u is None:
+        raise not_found("User")
+    if u.id == p.id:
+        raise forbidden("Use Change password in your account menu for your own password")
+    if u.is_synthetic:
+        raise forbidden("Demo accounts share the demo password and cannot be reset")
+    default = settings.default_password(u.role)
+    if not default:
+        raise AppError(409, "not_configured", f"No default {u.role} password is configured for this deployment")
+    _provision(u, default)
+    db.commit()
+    audit(db, p.id, "user_password_reset_default", "user", u.id, {"role": u.role}, request)
+    return {"user": _user_row(u), "password_kind": "default"}
 
 
 # ── departments ────────────────────────────────────────────────────────────

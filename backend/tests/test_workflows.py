@@ -410,6 +410,149 @@ def test_admin_user_lifecycle(as_admin, db):
         f"/api/v1/admin/users/{uid}/provision", json={}).status_code == 503
 
 
+@pytest.fixture
+def fake_auth(monkeypatch):
+    """Stand-in for the Supabase Auth admin API: records what would be sent."""
+    from backend.app.admin import router as admin_router
+    calls = []
+
+    def create_or_update(email, password, *, full_name, role, must_change_password=None):
+        calls.append({"email": email, "password": password, "role": role, "must_change": must_change_password})
+        return {"id": f"auth-{email}"}
+
+    monkeypatch.setattr(admin_router.supabase_admin, "create_or_update_auth_user", create_or_update)
+    monkeypatch.setattr(admin_router.supabase_admin, "send_password_recovery", lambda email, redirect_to=None: None)
+    return calls
+
+
+@pytest.fixture
+def role_defaults(monkeypatch):
+    from backend.app.core.config import settings
+    monkeypatch.setattr(settings, "DEFAULT_PASSWORD_STUDENT", "student-default-pw")
+    monkeypatch.setattr(settings, "DEFAULT_PASSWORD_MENTOR", "mentor-default-pw")
+    monkeypatch.setattr(settings, "DEFAULT_PASSWORD_ADMIN", "")
+
+
+def _new_mentor(as_admin, db, email):
+    dept = db.scalar(select(Department).where(Department.code == "ECE"))
+    r = as_admin.post("/api/v1/admin/users", json={"email": email, "full_name": "Pw Mentor", "role": "mentor",
+                                                   "department_id": dept.id, "provision_login": False})
+    assert r.status_code == 201
+    return r.json()["user"]["id"]
+
+
+def test_admin_chosen_password_is_never_echoed_and_forces_a_change(as_admin, db, fake_auth):
+    uid = _new_mentor(as_admin, db, "pw.mentor@example.edu")
+    assert as_admin.post(f"/api/v1/admin/users/{uid}/provision", json={"password": "short"}).status_code == 422
+    assert fake_auth == []
+    r = as_admin.post(f"/api/v1/admin/users/{uid}/provision", json={"password": "a-chosen-password", "send_reset_email": True})
+    assert r.status_code == 200
+    assert r.json()["temporary_password"] is None and r.json()["password_kind"] == "chosen"
+    assert fake_auth[-1] == {"email": "pw.mentor@example.edu", "password": "a-chosen-password", "role": "mentor", "must_change": True}
+    entry = next(e for e in as_admin.get("/api/v1/admin/audit-log").json() if e["action"] == "user_provision_login")
+    assert entry["details"] == {"password": "chosen", "reset_email": True}
+
+
+def test_reset_password_to_role_default(as_admin, db, fake_auth, role_defaults):
+    assert as_admin.get("/api/v1/admin/password-defaults").json() == {"student": True, "mentor": True, "admin": False}
+    uid = _new_mentor(as_admin, db, "reset.mentor@example.edu")
+    r = as_admin.post(f"/api/v1/admin/users/{uid}/password/reset-default")
+    assert r.status_code == 200 and r.json()["password_kind"] == "default" and r.json()["user"]["has_login"]
+    assert fake_auth[-1] == {"email": "reset.mentor@example.edu", "password": "mentor-default-pw", "role": "mentor", "must_change": True}
+    log = as_admin.get("/api/v1/admin/audit-log").json()
+    entry = next(e for e in log if e["action"] == "user_password_reset_default")
+    assert entry["details"] == {"role": "mentor"} and "mentor-default-pw" not in str(log)  # the value is never logged
+    # own account, demo accounts and roles without a default are refused
+    me = as_admin.get("/api/v1/auth/me").json()
+    assert as_admin.post(f"/api/v1/admin/users/{me['id']}/password/reset-default").status_code == 403
+    demo = db.scalar(select(User).where(User.is_synthetic.is_(True), User.role == "student"))
+    assert as_admin.post(f"/api/v1/admin/users/{demo.id}/password/reset-default").status_code == 403
+    admin2 = as_admin.post("/api/v1/admin/users", json={"email": "second.admin@example.edu", "full_name": "Second Admin",
+                                                        "role": "admin", "provision_login": False}).json()["user"]["id"]
+    r = as_admin.post(f"/api/v1/admin/users/{admin2}/password/reset-default")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "not_configured"
+    assert as_admin.post("/api/v1/admin/users/999999/password/reset-default").status_code == 404
+
+
+def test_new_account_gets_role_default_password(as_admin, db, fake_auth, role_defaults):
+    dept = db.scalar(select(Department).where(Department.code == "ECE"))
+    r = as_admin.post("/api/v1/admin/users", json={"email": "fresh.mentor@example.edu", "full_name": "Fresh Mentor",
+                                                   "role": "mentor", "department_id": dept.id})
+    assert r.status_code == 201
+    assert r.json()["password_kind"] == "default" and r.json()["temporary_password"] is None
+    assert fake_auth[-1]["password"] == "mentor-default-pw" and fake_auth[-1]["must_change"] is True
+    # no default for admins: a random temporary password is generated and shown once
+    r = as_admin.post("/api/v1/admin/users", json={"email": "fresh.admin@example.edu", "full_name": "Fresh Admin", "role": "admin"})
+    assert r.json()["password_kind"] == "temporary" and r.json()["temporary_password"] == fake_auth[-1]["password"]
+
+
+def test_non_admins_cannot_reset_passwords(as_mentor, as_student):
+    for c in (as_mentor, as_student):
+        assert c.post("/api/v1/admin/users/1/password/reset-default").status_code == 403
+        assert c.get("/api/v1/admin/password-defaults").status_code == 403
+
+
+@pytest.fixture
+def fake_create(monkeypatch):
+    """Stand-in for creating a Supabase Auth identity on first sign-in."""
+    from backend.app.core import auth_router
+    state = {"calls": [], "existing": set()}
+
+    def create(email, password, *, full_name, role, must_change_password):
+        if email in state["existing"]:
+            raise auth_router.supabase_admin.AuthUserExists(422, "exists")
+        state["calls"].append({"email": email, "password": password, "role": role, "must_change": must_change_password})
+        return {"id": f"auth-{email}"}
+
+    monkeypatch.setattr(auth_router.supabase_admin, "create_auth_user", create)
+    return state
+
+
+def _first(client, email, password):
+    return client.post("/api/v1/auth/first-sign-in", json={"email": email, "password": password})
+
+
+def test_first_sign_in_with_role_default_creates_the_login(client, as_admin, db, fake_create, role_defaults):
+    uid = _new_mentor(as_admin, db, "First.Mentor@example.edu")
+    r = _first(client, "  first.mentor@EXAMPLE.edu ", "mentor-default-pw")
+    assert r.status_code == 200
+    assert fake_create["calls"] == [{"email": "first.mentor@example.edu", "password": "mentor-default-pw", "role": "mentor", "must_change": True}]
+    assert db.get(User, uid).auth_user_id == "auth-first.mentor@example.edu"
+    # once a login exists, the default no longer creates or changes anything
+    assert _first(client, "first.mentor@example.edu", "mentor-default-pw").status_code == 401
+    assert len(fake_create["calls"]) == 1
+
+
+def test_first_sign_in_refusals_all_look_like_a_wrong_password(client, as_admin, db, fake_create, role_defaults, monkeypatch):
+    from backend.app.core.config import settings
+    _new_mentor(as_admin, db, "other.mentor@example.edu")
+    inactive = _new_mentor(as_admin, db, "gone.mentor@example.edu")
+    as_admin.patch(f"/api/v1/admin/users/{inactive}", json={"is_active": False})
+    _new_mentor(as_admin, db, "had.login@example.edu")
+    fake_create["existing"].add("had.login@example.edu")
+    admin2 = as_admin.post("/api/v1/admin/users", json={"email": "noadmin.default@example.edu", "full_name": "No Default",
+                                                        "role": "admin", "provision_login": False})
+    assert admin2.status_code == 201
+    demo = db.scalar(select(User).where(User.is_synthetic.is_(True), User.role == "student"))
+    cases = [
+        ("other.mentor@example.edu", "wrong-password"),        # not the default
+        ("other.mentor@example.edu", "student-default-pw"),    # another role's default
+        ("nobody@example.edu", "mentor-default-pw"),           # no such profile
+        ("gone.mentor@example.edu", "mentor-default-pw"),      # deactivated
+        ("had.login@example.edu", "mentor-default-pw"),        # a login already exists in Supabase: never overwritten
+        ("noadmin.default@example.edu", ""),                   # role without a default
+        (demo.email, "student-default-pw"),                    # demo account
+    ]
+    for email, pw in cases:
+        r = _first(client, email, pw or "x")
+        assert r.status_code in (401, 422), (email, r.status_code)
+        if r.status_code == 401:
+            assert r.json()["error"]["code"] == "invalid_credentials", email
+    monkeypatch.setattr(settings, "ALLOWED_EMAIL_DOMAINS", ["college.test"])
+    assert _first(client, "other.mentor@example.edu", "mentor-default-pw").status_code == 401  # outside allowed domains
+    assert fake_create["calls"] == []
+
+
 def test_admin_cannot_demote_self(as_admin):
     me = as_admin.get("/api/v1/auth/me").json()
     assert as_admin.patch(

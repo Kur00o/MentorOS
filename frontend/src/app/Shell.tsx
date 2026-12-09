@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { Command } from "cmdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, LogOut, Moon, Search, Sparkles, Sun } from "lucide-react";
+import { Bell, KeyRound, LogOut, Moon, Search, Sparkles, Sun } from "lucide-react";
 import { api, qs } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { BAND, cn, relative } from "@/lib/format";
@@ -11,6 +11,7 @@ import type { NotificationItem, Paged, StudentRow } from "@/lib/types";
 import { Avatar, EASE, Kbd, TraceGlyph } from "@/ui/core";
 import { DropMenu, Popover } from "@/ui/overlay";
 import { CompanionPanel } from "@/features/companion/CompanionPanel";
+import { ChangePasswordDialog, ForcedPasswordChange } from "@/features/account/ChangePassword";
 import { NAV, ROLE_LABEL } from "./nav";
 import { useTheme } from "./theme";
 
@@ -144,6 +145,7 @@ export function Shell() {
   const [theme, toggleTheme] = useTheme();
   const [palette, setPalette] = useState(false);
   const [companion, setCompanion] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
   const [seed, setSeed] = useState<string | null>(null);
   const location = useLocation();
   const nav = useMemo(() => (me ? NAV[me.role] : []), [me]);
@@ -217,12 +219,16 @@ export function Shell() {
               items={[
                 { label: <span className="flex flex-col"><span className="font-medium">{me.full_name}</span><span className="text-xs text-graphite">{me.email}</span></span>, onSelect: () => {} },
                 "sep",
+                { label: "Change password", icon: <KeyRound size={15} />, onSelect: () => setChangingPassword(true) },
                 { label: "Sign out", icon: <LogOut size={15} />, onSelect: () => signOut(), danger: true },
               ]}
             />
           </div>
         </div>
       </header>
+
+      <ChangePasswordDialog open={changingPassword} onOpenChange={setChangingPassword} />
+      <ForcedPasswordChange />
 
       <main className="mx-auto max-w-[1440px] px-4 pb-28 pt-6 sm:px-6 sm:pt-8 lg:px-10 lg:pb-16">
         <AnimatePresence mode="wait">

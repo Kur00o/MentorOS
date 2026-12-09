@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, Lock, ShieldCheck } from "lucide-react";
+import { Camera, KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { date } from "@/lib/format";
@@ -7,6 +7,7 @@ import { useAction, useMyOverview } from "@/lib/queries";
 import type { Overview } from "@/lib/types";
 import { Avatar, Badge, Button, ErrorNote, Field, Input, PageHeader, Sheet, Textarea, Toggle } from "@/ui/core";
 import { PageSkeleton } from "./StudentHome";
+import { ChangePasswordDialog } from "@/features/account/ChangePassword";
 
 const CONSENT_COPY = {
   academic: ["Academic records", "Include SGPA and internal marks in NAAC/NBA accreditation exports."],
@@ -44,6 +45,7 @@ export default function StudentProfile() {
   const { refreshMe, me } = useAuth();
   const { data: ov, isLoading, error, refetch } = useMyOverview();
   const fileRef = useRef<HTMLInputElement>(null);
+  const [changingPassword, setChangingPassword] = useState(false);
   const avatar = useAction((file: File) => { const fd = new FormData(); fd.append("file", file); return api.post("/students/me/avatar", fd); },
     { success: "Photo updated", invalidate: [["overview"]], onSuccess: () => refreshMe() });
   const consent = useAction((v: { category: string; consented: boolean }) => api.patch(`/students/${ov!.profile.id}/consents`, v), { success: "Preference saved · logged for audit", invalidate: [["overview"]] });
@@ -51,7 +53,9 @@ export default function StudentProfile() {
   if (error || !ov) return <ErrorNote error={error} retry={() => refetch()} />;
   return (
     <>
-      <PageHeader eyebrow="Profile & privacy" title="Your record, your say." sub="Edit your contact details and decide how your data is shared beyond mentoring." />
+      <PageHeader eyebrow="Profile & privacy" title="Your record, your say." sub="Edit your contact details and decide how your data is shared beyond mentoring."
+        actions={<Button icon={<KeyRound size={15} />} onClick={() => setChangingPassword(true)}>Change password</Button>} />
+      <ChangePasswordDialog open={changingPassword} onOpenChange={setChangingPassword} />
       <div className="grid gap-4 lg:grid-cols-[1fr_420px]">
         <div className="space-y-4">
           <Sheet>
