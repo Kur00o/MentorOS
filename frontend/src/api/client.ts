@@ -18,9 +18,15 @@ export function respond<T>(
   data: T | (() => T),
   latency: [number, number] = DEFAULT_LATENCY,
 ): Promise<T> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     window.setTimeout(
-      () => resolve(typeof data === "function" ? (data as () => T)() : data),
+      () => {
+        try {
+          resolve(typeof data === "function" ? (data as () => T)() : data);
+        } catch (error) {
+          reject(error);
+        }
+      },
       jitter(latency),
     );
   });

@@ -1,4 +1,9 @@
-import type { PlatformUser, Role } from "@/types";
+import type {
+  AllocationMentor,
+  AllocationStudent,
+  PlatformUser,
+  Role,
+} from "@/types";
 import { DB } from "@/mock/data";
 import { HOD_NAME } from "@/mock/names";
 import { RISK_META } from "@/lib/score";
@@ -59,6 +64,77 @@ const USERS = buildUsers();
 /** GET /admin/users */
 export function getPlatformUsers(): Promise<PlatformUser[]> {
   return respond(() => clone(USERS));
+}
+
+export function getAllocations(): Promise<AllocationStudent[]> {
+  return respond(() =>
+    clone(DB.students.map((student) => ({
+      id: student.id,
+      name: student.name,
+      usn: student.roll_no,
+      department_code: DB.department.code,
+      mentor_id: student.mentor_id,
+      status: student.mentor_id ? "allocated" : "unassigned",
+    }))),
+  );
+}
+
+export function getAllocationMentors(): Promise<AllocationMentor[]> {
+  return respond(() =>
+    clone(DB.mentors.map((mentor) => ({
+      id: mentor.id,
+      name: mentor.name,
+      department_id: mentor.department_id,
+      department_code: DB.department.code,
+      current_mentees: DB.students.filter((student) => student.mentor_id === mentor.id).length,
+      max_mentees: 20,
+    }))),
+  );
+}
+
+export function transferStudentMentor(studentId: string, mentorId: string): Promise<AllocationStudent> {
+  return respond(() => {
+    const student = DB.students.find((item) => item.id === studentId);
+    const mentor = DB.mentors.find((item) => item.id === mentorId);
+    if (!student) throw new Error("Student not found");
+    if (!mentor) throw new Error("Mentor not found");
+    if (mentor.department_id !== student.department_id) throw new Error("Department mismatch");
+    const menteeCount = DB.students.filter((item) => item.mentor_id === mentorId).length;
+    if (student.mentor_id !== mentorId && menteeCount >= 20) {
+      throw new Error("Mentor is at maximum capacity");
+    }
+    student.mentor_id = mentorId;
+    return clone({
+      id: student.id,
+      name: student.name,
+      usn: student.roll_no,
+      department_code: DB.department.code,
+      mentor_id: mentorId,
+      status: "allocated",
+    } as AllocationStudent);
+  }, [180, 420]);
+}
+
+export function unassignStudent(studentId: string): Promise<void> {
+  return respond(() => {
+    const student = DB.students.find((item) => item.id === studentId);
+    if (!student) throw new Error("Student not found");
+    if (!student.mentor_id) throw new Error("Student is already unassigned");
+    student.mentor_id = "";
+  }, [180, 420]);
+}
+
+export function deleteStudentRecord(studentId: string): Promise<void> {
+  return respond(() => {
+    const index = DB.students.findIndex((item) => item.id === studentId);
+    if (index < 0) throw new Error("Student not found");
+    DB.students.splice(index, 1);
+    const platformIndex = USERS.findIndex((item) => item.id === `usr-${studentId}`);
+    if (platformIndex >= 0) USERS.splice(platformIndex, 1);
+    for (let i = DB.meetings.length - 1; i >= 0; i--) {
+      if (DB.meetings[i].student_id === studentId) DB.meetings.splice(i, 1);
+    }
+  }, [180, 420]);
 }
 
 export interface ComplianceExport {

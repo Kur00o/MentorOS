@@ -169,3 +169,21 @@ export interface PlatformUser {
   status: "active" | "invited" | "suspended";
   last_active: string;
 }
+
+export interface AllocationStudent {
+  id: string;
+  name: string;
+  usn: string;
+  department_code: string;
+  mentor_id: string;
+  status: "allocated" | "unassigned";
+}
+
+export interface AllocationMentor {
+  id: string;
+  name: string;
+  department_id: string;
+  department_code: string;
+  current_mentees: number;
+  max_mentees: number;
+}

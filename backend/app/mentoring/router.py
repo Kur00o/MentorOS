@@ -15,6 +15,32 @@ from backend.app.students import schemas as student_schemas
 router = APIRouter()
 
 
+@router.get("/mentors")
+def list_mentors(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """List mentors with allocation capacity (HOD or Admin only)."""
+    if current_user.role not in ["HOD", "Admin"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only HOD or Admin can view mentor allocation data",
+        )
+
+    mentors = db.query(Mentor).all()
+    return [
+        {
+            "id": mentor.id,
+            "name": mentor.user.full_name,
+            "email": mentor.user.email,
+            "department": mentor.department,
+            "max_mentees": mentor.max_mentees,
+            "current_mentees": db.query(Student).filter(Student.mentor_id == mentor.id).count(),
+        }
+        for mentor in mentors
+    ]
+
+
 @router.get("/roster", response_model=List[student_schemas.StudentResponse])
 def get_mentor_roster(
     db: Session = Depends(get_db),
@@ -162,6 +188,46 @@ def allocate_student(
     student.mentor_id = mentor.id
     db.commit()
     return {"message": f"Successfully allocated Student {student.usn} to Mentor {mentor.user.full_name}"}
+
+
+@router.post("/transfer/{student_id}", status_code=status.HTTP_200_OK)
+def transfer_student(
+    student_id: int,
+    allocation: mentoring_schemas.AllocationRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """Transfer a student's mentor assignment (Admin only)."""
+    if current_user.role != "Admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only Admins can transfer student assignments",
+        )
+    if allocation.student_id != student_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Student ID mismatch")
+
+    student = db.query(Student).filter(Student.id == student_id).first()
+    if not student:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+    mentor = db.query(Mentor).filter(Mentor.id == allocation.mentor_id).first()
+    if not mentor:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Mentor not found")
+    if student.department != mentor.department:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Department mismatch: {student.department} vs {mentor.department}",
+        )
+    if student.mentor_id != mentor.id:
+        current_count = db.query(Student).filter(Student.mentor_id == mentor.id).count()
+        if current_count >= mentor.max_mentees:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Mentor {mentor.user.full_name} is at max capacity ({mentor.max_mentees})",
+            )
+
+    student.mentor_id = mentor.id
+    db.commit()
+    return {"message": f"Successfully transferred Student {student.usn} to Mentor {mentor.user.full_name}"}
 
 
 @router.delete("/allocate/{student_id}", status_code=status.HTTP_200_OK)

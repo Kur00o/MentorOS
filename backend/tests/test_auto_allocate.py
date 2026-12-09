@@ -139,3 +139,58 @@ def test_deleted_allocation_is_the_only_student_reallocated(client, db):
     assert [item["student_id"] for item in data["assignments"]] == [student.id]
     db.refresh(student)
     assert student.mentor_id in {first_mentor.id, second_mentor.id}
+
+
+def test_transfer_and_unassign_actions_are_admin_actions(client, db):
+    authenticate_as("Admin", client, db)
+    first_mentor = create_mentor(db, "Transfer Source", 5)
+    second_mentor = create_mentor(db, "Transfer Target", 5)
+    student = create_student(db, "CSE100", mentor_id=first_mentor.id)
+    db.commit()
+
+    transfer = client.post(
+        f"/api/v1/mentoring/transfer/{student.id}",
+        json={"student_id": student.id, "mentor_id": second_mentor.id},
+    )
+    unassign = client.delete(f"/api/v1/mentoring/allocate/{student.id}")
+
+    assert transfer.status_code == 200
+    assert unassign.status_code == 200
+    db.refresh(student)
+    assert student.mentor_id is None
+
+
+def test_delete_student_removes_student_user_and_meetings(client, db):
+    authenticate_as("Admin", client, db)
+    mentor = create_mentor(db, "Deletion Mentor", 5)
+    student = create_student(db, "CSE200", mentor_id=mentor.id)
+    db.commit()
+
+    from backend.app.models.meeting import Meeting
+    from datetime import datetime
+    db.add(Meeting(
+        mentor_id=mentor.id,
+        student_id=student.id,
+        title="Test meeting",
+        date=datetime.utcnow(),
+    ))
+    db.commit()
+    student_id = student.id
+    user_id = student.user_id
+
+    response = client.delete(f"/api/v1/students/{student_id}")
+
+    assert response.status_code == 200
+    assert db.query(Student).filter(Student.id == student_id).first() is None
+    assert db.query(User).filter(User.id == user_id).first() is None
+    assert db.query(Meeting).filter(Meeting.student_id == student_id).count() == 0
+
+
+def test_delete_student_is_admin_only(client, db):
+    authenticate_as("Student", client, db)
+    student = create_student(db, "CSE201")
+    db.commit()
+
+    response = client.delete(f"/api/v1/students/{student.id}")
+
+    assert response.status_code == 403

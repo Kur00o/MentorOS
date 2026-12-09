@@ -86,3 +86,31 @@ def import_students_csv(
     # Placeholder implementation: parses CSV headers and mock-saves to DB.
     # In a real environment, this parses 'file' content.
     return []
+
+
+@router.delete("/{student_id}", status_code=status.HTTP_200_OK)
+def delete_student(
+    student_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """Permanently delete a student and related records (Admin only)."""
+    if current_user.role != "Admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only Admins can delete students",
+        )
+
+    student = db.query(Student).filter(Student.id == student_id).first()
+    if not student:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+
+    from backend.app.models.meeting import Meeting
+    db.query(Meeting).filter(Meeting.student_id == student.id).delete(synchronize_session=False)
+
+    user = db.query(User).filter(User.id == student.user_id).first()
+    db.delete(student)
+    if user:
+        db.delete(user)
+    db.commit()
+    return {"message": f"Deleted student {student.usn}"}
