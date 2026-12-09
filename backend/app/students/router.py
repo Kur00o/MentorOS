@@ -104,7 +104,7 @@ def list_students(
     order: Literal["asc", "desc"] = "asc",
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
-    p: Principal = Depends(require_roles("mentor", "hod", "admin")),
+    p: Principal = Depends(require_roles("mentor", "admin")),
     db: Session = Depends(get_db),
 ):
     stmt = scope_students(select(Student), p)
@@ -128,7 +128,7 @@ def list_students(
         stmt = stmt.where(Student.department_id == department_id)
     if semester:
         stmt = stmt.where(Student.semester == semester)
-    if mentor_id and p.role in ("hod", "admin"):
+    if mentor_id and p.role == "admin":
         stmt = stmt.where(Student.mentor_id == mentor_id)
     if unassigned:
         stmt = stmt.where(Student.mentor_id.is_(None))
@@ -256,14 +256,14 @@ def my_resume(p: Principal = Depends(require_roles("student")), db: Session = De
 
 
 @router.get("/{student_id}")
-def student_overview(student_id: int, request: Request, p: Principal = Depends(require_roles("mentor", "hod", "admin")), db: Session = Depends(get_db)):
+def student_overview(student_id: int, request: Request, p: Principal = Depends(require_roles("mentor", "admin")), db: Session = Depends(get_db)):
     st = get_accessible_student(db, p, student_id)
     audit(db, p.id, "student_view", "student", st.id, request=request)
     return service.build_overview(db, st, p)
 
 
 @router.get("/{student_id}/resume")
-def student_resume(student_id: int, p: Principal = Depends(require_roles("mentor", "hod", "admin")), db: Session = Depends(get_db)):
+def student_resume(student_id: int, p: Principal = Depends(require_roles("mentor", "admin")), db: Session = Depends(get_db)):
     require_feature_configured("placement", db)
     return _resume_link(db, get_accessible_student(db, p, student_id), p)
 

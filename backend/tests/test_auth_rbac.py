@@ -42,13 +42,13 @@ def test_unprovisioned_identity_gets_clear_403(client):
 
 def test_first_login_links_identity_and_roles_come_from_db(client, db):
     sub = str(uuid.uuid4())
-    hod = db.scalar(select(User).where(User.role == "hod", User.email != "hod@mentoros.demo", User.auth_user_id.is_(None)))
-    r = client.get("/api/v1/auth/me", headers=_h(make_token(sub, hod.email.upper())))
-    assert r.status_code == 200 and r.json()["role"] == "hod"
+    mentor = db.scalar(select(User).where(User.role == "mentor", User.email != "mentor@mentoros.demo", User.auth_user_id.is_(None)))
+    r = client.get("/api/v1/auth/me", headers=_h(make_token(sub, mentor.email.upper())))
+    assert r.status_code == 200 and r.json()["role"] == "mentor"
     db.expire_all()
-    assert db.get(User, hod.id).auth_user_id == sub
+    assert db.get(User, mentor.id).auth_user_id == sub
     # Another identity claiming the same email is refused.
-    r2 = client.get("/api/v1/auth/me", headers=_h(make_token(str(uuid.uuid4()), hod.email)))
+    r2 = client.get("/api/v1/auth/me", headers=_h(make_token(str(uuid.uuid4()), mentor.email)))
     assert r2.status_code == 403
 
 
@@ -84,13 +84,9 @@ def test_mentor_scope_is_own_mentees(as_mentor, other_mentor, db):
     assert other_mentor.get(f"/api/v1/students/{rows[0]['id']}").status_code == 404
 
 
-def test_hod_scope_is_department(as_hod, foreign_student):
-    dept = as_hod.get("/api/v1/auth/me").json()["department"]["id"]
-    rows = as_hod.get("/api/v1/students?page_size=200").json()["items"]
-    assert rows and all(r["department_id"] == dept for r in rows)
-    assert as_hod.get(f"/api/v1/students/{foreign_student.id}").status_code == 404
-    assert as_hod.get(f"/api/v1/analytics/department?department_id={foreign_student.department_id}").status_code == 403
-    assert as_hod.get("/api/v1/admin/users").status_code == 403
+def test_legacy_hod_account_is_not_provisioned(client):
+    r = client.get("/api/v1/auth/me", headers=_h(make_token(str(uuid.uuid4()), "hod@mentoros.demo")))
+    assert r.status_code == 403 and r.json()["error"]["code"] == "not_provisioned"
 
 
 def test_admin_sees_everything(as_admin, foreign_student):

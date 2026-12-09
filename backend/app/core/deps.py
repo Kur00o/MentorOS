@@ -5,7 +5,6 @@ verified Supabase identity maps to — never from client-supplied roles.
 
 Scopes:
   admin   → everything
-  hod     → their department
   mentor  → their own mentees
   student → themselves
 """
@@ -23,7 +22,7 @@ from backend.app.core.config import settings
 from backend.app.core.database import get_db
 from backend.app.core.errors import AppError, forbidden, not_found
 from backend.app.core.security import AuthError, verify_access_token
-from backend.app.models import Mentor, Student, User
+from backend.app.models import ROLES, Mentor, Student, User
 
 
 @dataclass
@@ -39,7 +38,7 @@ class Principal:
         return self.user.id
 
     def is_staff(self) -> bool:
-        return self.role in ("mentor", "hod", "admin")
+        return self.role in ("mentor", "admin")
 
 
 def _unauthorized(message: str) -> AppError:
@@ -63,6 +62,8 @@ def resolve_principal(db: Session, token: str) -> Principal:
             user.auth_user_id = claims.sub  # first sign-in links the identity
     if user is None:
         raise AppError(403, "not_provisioned", "Your account has not been set up in MentorOS yet. Ask your administrator to add you.")
+    if user.role not in ROLES:
+        raise AppError(403, "role_unsupported", "This account type is no longer supported. Contact your administrator.")
     if settings.ALLOWED_EMAIL_DOMAINS and not user.is_synthetic:
         domain = user.email.rsplit("@", 1)[-1].lower()
         if domain not in [d.lower() for d in settings.ALLOWED_EMAIL_DOMAINS]:
@@ -107,8 +108,6 @@ def scope_students(stmt: Select, p: Principal) -> Select:
     """Restrict any query that includes `Student` to the caller's scope."""
     if p.role == "admin":
         return stmt
-    if p.role == "hod":
-        return stmt.where(Student.department_id == p.department_id)
     if p.role == "mentor":
         return stmt.where(Student.mentor_id == (p.mentor_id or -1))
     return stmt.where(Student.id == (p.student_id or -1))
@@ -117,8 +116,6 @@ def scope_students(stmt: Select, p: Principal) -> Select:
 def can_access_student(p: Principal, student: Student) -> bool:
     if p.role == "admin":
         return True
-    if p.role == "hod":
-        return student.department_id == p.department_id
     if p.role == "mentor":
         return p.mentor_id is not None and student.mentor_id == p.mentor_id
     return p.student_id == student.id
@@ -135,11 +132,7 @@ def get_accessible_student(db: Session, p: Principal, student_id: int) -> Studen
 
 
 def require_department_scope(p: Principal, department_id: Optional[int]) -> Optional[int]:
-    """Admins may target any department (or all); HODs only their own."""
+    """Admins may target any department (or all)."""
     if p.role == "admin":
         return department_id
-    if p.role == "hod":
-        if department_id is not None and department_id != p.department_id:
-            raise forbidden("HODs can only act on their own department")
-        return p.department_id
-    raise forbidden("Department-level access requires HOD or Admin")
+    raise forbidden("Department-level access requires an administrator")

@@ -44,7 +44,7 @@ Where:
 
 ## 3. Risk Bands
 
-Success scores correspond to one of three risk categories, determining HOD dashboard color codes and prioritizing mentor intervention schedules:
+Success scores correspond to one of three risk categories, determining dashboard color codes and prioritizing mentor intervention schedules:
 
 ```text
 [0] ────────────────────── [50] ────────────────────── [70] ────────────────────── [100]

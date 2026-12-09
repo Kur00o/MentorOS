@@ -1,4 +1,4 @@
-"""End-to-end API workflows across all four roles."""
+"""End-to-end API workflows across all three roles."""
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -24,7 +24,7 @@ def test_seed_is_complete_and_labelled(database, db):
     assert all(u.startswith("DEMO") for u in db.scalars(select(Student.usn)))
     assert db.scalar(select(func.count(User.id)).where(
         ~User.email.like("%@mentoros.demo"))) == 0
-    for role in ("student", "mentor", "hod", "admin"):
+    for role in ("student", "mentor", "admin"):
         assert db.scalar(select(User).where(
             User.email == f"{role}@mentoros.demo")).role == role
     assert set(database["bands"]) >= {"green", "amber", "coral"}
@@ -270,62 +270,62 @@ def test_mentor_alerts_are_available_when_risk_data_exists(as_mentor):
     assert isinstance(response.json(), list)
 
 
-def test_allocation_overview_and_auto(as_hod):
-    ov = as_hod.get("/api/v1/allocation/overview").json()
+def test_allocation_overview_and_auto(as_admin):
+    ov = as_admin.get("/api/v1/allocation/overview").json()
     assert ov["stats"]["unassigned"] > 0
     bands = [p["band"] for p in ov["pending"]]
     order = {"coral": 0, "amber": 1, "insufficient_data": 2, "green": 3}
     assert bands == sorted(bands, key=order.get)
 
-    dry = as_hod.post("/api/v1/allocation/auto", json={"dry_run": True}).json()
+    dry = as_admin.post("/api/v1/allocation/auto", json={"dry_run": True}).json()
     assert dry["dry_run"] and dry["allocated"] > 0
 
-    real = as_hod.post("/api/v1/allocation/auto",
-                       json={"dry_run": False}).json()
+    real = as_admin.post("/api/v1/allocation/auto",
+                         json={"dry_run": False}).json()
     assert real["allocated"] == dry["allocated"]
 
-    after = as_hod.get("/api/v1/allocation/overview").json()
+    after = as_admin.get("/api/v1/allocation/overview").json()
     assert after["stats"]["unassigned"] == ov["stats"]["unassigned"] - \
         real["allocated"]
     assert all(m["load"] <= m["capacity"] for m in after["mentors"])
 
 
-def test_allocation_rules_enforced(as_hod, as_admin, db, foreign_student):
-    hod_dept = as_hod.get("/api/v1/auth/me").json()["department"]["id"]
+def test_allocation_rules_enforced(as_admin, db, foreign_student):
+    demo_dept = db.scalar(select(User.department_id).where(User.email == "student@mentoros.demo"))
     own_mentor = db.scalar(select(Mentor).where(
-        Mentor.department_id == hod_dept, Mentor.max_mentees > 0))
+        Mentor.department_id == demo_dept, Mentor.max_mentees > 0))
     # cross-department → mismatch (admin can see both, still refused)
     r = as_admin.post("/api/v1/allocation/assign",
                       json={"student_id": foreign_student.id, "mentor_id": own_mentor.id})
     assert r.status_code == 400 and r.json(
     )["error"]["code"] == "department_mismatch"
     # capacity
-    full = as_hod.patch(
+    full = as_admin.patch(
         f"/api/v1/allocation/mentors/{own_mentor.id}", json={"max_mentees": 0})
     assert full.status_code == 400  # cannot drop below current load
     student = db.scalar(select(Student).where(
-        Student.department_id == hod_dept, Student.mentor_id != own_mentor.id))
+        Student.department_id == demo_dept, Student.mentor_id != own_mentor.id))
     load = db.scalar(select(func.count(Student.id)).where(
         Student.mentor_id == own_mentor.id))
-    as_hod.patch(
+    as_admin.patch(
         f"/api/v1/allocation/mentors/{own_mentor.id}", json={"max_mentees": load})
-    r = as_hod.post("/api/v1/allocation/assign",
-                    json={"student_id": student.id, "mentor_id": own_mentor.id})
+    r = as_admin.post("/api/v1/allocation/assign",
+                      json={"student_id": student.id, "mentor_id": own_mentor.id})
     assert r.status_code == 400 and r.json(
     )["error"]["code"] == "capacity_reached"
-    as_hod.patch(
+    as_admin.patch(
         f"/api/v1/allocation/mentors/{own_mentor.id}", json={"max_mentees": load + 1})
-    r = as_hod.post("/api/v1/allocation/assign", json={
+    r = as_admin.post("/api/v1/allocation/assign", json={
                     "student_id": student.id, "mentor_id": own_mentor.id, "reason": "Better fit"})
     assert r.status_code == 200 and r.json()["reassigned"] is True
-    hist = as_hod.get(
+    hist = as_admin.get(
         f"/api/v1/allocation/history?student_id={student.id}").json()
     assert hist[0]["reason"] == "Better fit" and hist[0]["ended_at"] is None
 
 
 # ── analytics ──────────────────────────────────────────────────────────────
-def test_hod_analytics(as_hod):
-    a = as_hod.get("/api/v1/analytics/department").json()
+def test_admin_department_analytics(as_admin):
+    a = as_admin.get("/api/v1/analytics/department").json()
     assert a["kpis"]["students"] == sum(a["bands"].values())
     assert a["trend"] and a["semesters"] and a["subjects"] and a["mentors"] and a["placement"]["funnel"]
 
@@ -365,11 +365,11 @@ def test_import_rejects_bad_file(as_admin):
     assert r.status_code == 400 and r.json()["error"]["code"] == "invalid_file"
 
 
-def test_hod_import_limited_to_department(as_hod, foreign_student):
+def test_imports_require_admin(as_mentor, foreign_student):
     csv = f"usn,sgpa,semester\n{foreign_student.usn},8.1,3\n"
-    data = as_hod.post("/api/v1/admin/imports/results",
-                       files={"file": ("r.csv", csv, "text/csv")}).json()
-    assert data["success_count"] == 0 and "outside your department" in data["error_log"][0]["reason"]
+    r = as_mentor.post("/api/v1/admin/imports/results",
+                       files={"file": ("r.csv", csv, "text/csv")})
+    assert r.status_code == 403
 
 
 def test_naac_export_respects_consent(as_admin, as_student, db):
@@ -446,8 +446,8 @@ def test_integrations_listing(as_admin):
     ("as_student", "What should I focus on to improve?", "improve"),
     ("as_student", "What if my SGPA was 9?", "whatif"),
     ("as_mentor", "Who needs attention?", "attention"),
-    ("as_hod", "Which mentor is overloaded?", "workload"),
-    ("as_hod", "Give me a department summary", "department"),
+    ("as_admin", "Which mentor is overloaded?", "workload"),
+    ("as_admin", "Give me a department summary", "department"),
     ("as_admin", "System status", "system"),
 ])
 def test_companion_grounded_answers(request, monkeypatch, who, question, intent):

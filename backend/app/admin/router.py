@@ -38,7 +38,7 @@ from backend.app.students.service import consent_state, iso
 
 router = APIRouter()
 
-Role = Literal["student", "mentor", "hod", "admin"]
+Role = Literal["student", "mentor", "admin"]
 
 
 class UserCreate(BaseModel):
@@ -63,7 +63,7 @@ class UserCreate(BaseModel):
 
 class UserUpdate(BaseModel):
     full_name: Optional[str] = Field(default=None, min_length=2, max_length=160)
-    role: Optional[Literal["mentor", "hod", "admin"]] = None
+    role: Optional[Literal["mentor", "admin"]] = None
     department_id: Optional[int] = None
     is_active: Optional[bool] = None
     phone: Optional[str] = Field(default=None, max_length=20)
@@ -77,12 +77,10 @@ class ProvisionIn(BaseModel):
 class DepartmentIn(BaseModel):
     code: str = Field(min_length=2, max_length=16, pattern=r"^[A-Za-z0-9&-]+$")
     name: str = Field(min_length=3, max_length=160)
-    hod_user_id: Optional[int] = None
 
 
 class DepartmentUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=3, max_length=160)
-    hod_user_id: Optional[int] = None
 
 
 class PurgeIn(BaseModel):
@@ -170,12 +168,9 @@ def create_user(body: UserCreate, request: Request, p: Principal = Depends(requi
         else:
             db.add(Student(user_id=u.id, usn=body.usn.upper(), full_name=u.full_name, department_id=body.department_id,
                            semester=body.semester, section=body.section, phone=body.phone, email_official=u.email))
-    elif body.role in ("mentor", "hod"):
-        db.add(Mentor(user_id=u.id, department_id=body.department_id, designation=body.designation or ("Professor & Head" if body.role == "hod" else "Assistant Professor"),
-                      max_mentees=body.max_mentees if body.max_mentees is not None else (10 if body.role == "hod" else 20)))
-        if body.role == "hod":
-            dept = db.get(Department, body.department_id)
-            dept.hod_user_id = u.id
+    elif body.role == "mentor":
+        db.add(Mentor(user_id=u.id, department_id=body.department_id, designation=body.designation or "Assistant Professor",
+                      max_mentees=body.max_mentees if body.max_mentees is not None else 20))
     temp = _provision(u, body.password) if body.provision_login else None
     db.commit()
     audit(db, p.id, "user_create", "user", u.id, {"role": body.role, "provisioned": bool(temp)}, request)
@@ -188,7 +183,7 @@ def update_user(user_id: int, body: UserUpdate, request: Request, p: Principal =
     if u is None:
         raise not_found("User")
     data = body.model_dump(exclude_unset=True)
-    demo = {f"{r}@{settings.DEMO_EMAIL_DOMAIN}" for r in ("student", "mentor", "hod", "admin")}
+    demo = {f"{r}@{settings.DEMO_EMAIL_DOMAIN}" for r in ("student", "mentor", "admin")}
     if u.email in demo and (("is_active" in data and not data["is_active"]) or "role" in data or "department_id" in data):
         raise forbidden("Shared demo accounts are protected from deactivation and role changes")
     if u.id == p.id and (data.get("is_active") is False or (data.get("role") and data["role"] != "admin")):
@@ -199,18 +194,16 @@ def update_user(user_id: int, body: UserUpdate, request: Request, p: Principal =
         raise bad_request("Unknown department")
     for k, v in data.items():
         setattr(u, k, v)
-    if u.role in ("mentor", "hod"):
+    if u.role == "mentor":
         mp = db.scalar(select(Mentor).where(Mentor.user_id == u.id))
         if mp is None:
             if not u.department_id:
-                raise bad_request("Assign a department before making this user a mentor or HOD")
-            db.add(Mentor(user_id=u.id, department_id=u.department_id, max_mentees=10 if u.role == "hod" else 20))
+                raise bad_request("Assign a department before making this user a mentor")
+            db.add(Mentor(user_id=u.id, department_id=u.department_id, max_mentees=20))
         elif "department_id" in data and data["department_id"] and mp.department_id != data["department_id"]:
             if db.scalar(select(func.count(Student.id)).where(Student.mentor_id == mp.id)):
                 raise bad_request("Reassign this mentor's mentees before moving them to another department")
             mp.department_id = data["department_id"]
-        if u.role == "hod" and u.department_id:
-            db.get(Department, u.department_id).hod_user_id = u.id
     if u.role == "student":
         st = db.scalar(select(Student).where(Student.user_id == u.id))
         if st and "department_id" in data and data["department_id"]:
@@ -250,11 +243,11 @@ def provision_login(user_id: int, body: ProvisionIn, request: Request, p: Princi
 
 # ── departments ────────────────────────────────────────────────────────────
 @router.get("/departments")
-def list_departments(p: Principal = Depends(require_roles("hod", "admin")), db: Session = Depends(get_db)):
+def list_departments(p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     out = []
     for d in db.scalars(select(Department).order_by(Department.code)):
         out.append({
-            "id": d.id, "code": d.code, "name": d.name, "hod_user_id": d.hod_user_id, "hod": d.hod.full_name if d.hod else None,
+            "id": d.id, "code": d.code, "name": d.name,
             "students": db.scalar(select(func.count(Student.id)).where(Student.department_id == d.id)) or 0,
             "mentors": db.scalar(select(func.count(Mentor.id)).where(Mentor.department_id == d.id)) or 0,
             "subjects": db.scalar(select(func.count(Subject.id)).where(Subject.department_id == d.id)) or 0,
@@ -267,7 +260,7 @@ def list_departments(p: Principal = Depends(require_roles("hod", "admin")), db: 
 def create_department(body: DepartmentIn, request: Request, p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     if db.scalar(select(Department.id).where(func.upper(Department.code) == body.code.upper())):
         raise conflict("Department code already exists")
-    d = Department(code=body.code.upper(), name=body.name.strip(), hod_user_id=body.hod_user_id)
+    d = Department(code=body.code.upper(), name=body.name.strip())
     db.add(d)
     db.commit()
     audit(db, p.id, "department_create", "department", d.id, body.model_dump(), request)
@@ -279,27 +272,21 @@ def update_department(dept_id: int, body: DepartmentUpdate, request: Request, p:
     d = db.get(Department, dept_id)
     if d is None:
         raise not_found("Department")
-    if body.hod_user_id is not None:
-        hod = db.get(User, body.hod_user_id)
-        if hod is None or hod.role != "hod":
-            raise bad_request("The selected user must have the HOD role")
-        d.hod_user_id = hod.id
-        hod.department_id = d.id
     if body.name:
         d.name = body.name.strip()
     db.commit()
     audit(db, p.id, "department_update", "department", d.id, body.model_dump(exclude_none=True), request)
-    return {"id": d.id, "code": d.code, "name": d.name, "hod_user_id": d.hod_user_id}
+    return {"id": d.id, "code": d.code, "name": d.name}
 
 
 # ── imports & connectors ───────────────────────────────────────────────────
 @router.get("/imports/templates")
-def import_templates(p: Principal = Depends(require_roles("hod", "admin"))):
+def import_templates(p: Principal = Depends(require_roles("admin"))):
     return [{"kind": k, "columns": v["columns"], "description": v["description"]} for k, v in TEMPLATES.items()]
 
 
 @router.get("/imports/templates/{kind}")
-def import_template_file(kind: str, p: Principal = Depends(require_roles("hod", "admin"))):
+def import_template_file(kind: str, p: Principal = Depends(require_roles("admin"))):
     if kind not in TEMPLATES:
         raise not_found("Template")
     return StreamingResponse(iter([template_csv(kind)]), media_type="text/csv",
@@ -321,7 +308,7 @@ def _finish_import(db: Session, p: Principal, request: Request, kind: str, rows:
 
 
 @router.post("/imports/{kind}")
-async def import_csv(kind: str, request: Request, file: UploadFile = File(...), p: Principal = Depends(require_roles("hod", "admin")), db: Session = Depends(get_db)):
+async def import_csv(kind: str, request: Request, file: UploadFile = File(...), p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     if kind not in TEMPLATES:
         raise not_found("Import type")
     raw = await file.read()
@@ -337,10 +324,8 @@ async def import_csv(kind: str, request: Request, file: UploadFile = File(...), 
 
 
 @router.get("/imports")
-def import_history(limit: int = 30, p: Principal = Depends(require_roles("hod", "admin")), db: Session = Depends(get_db)):
+def import_history(limit: int = 30, p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     stmt = select(ImportJob, User).outerjoin(User, User.id == ImportJob.created_by).order_by(ImportJob.created_at.desc()).limit(min(limit, 200))
-    if p.role == "hod":
-        stmt = stmt.where(ImportJob.created_by == p.id)
     return [{"id": j.id, "kind": j.kind, "source": j.source, "filename": j.filename, "row_count": j.row_count, "success_count": j.success_count,
              "status": j.status, "error_log": j.error_log[:50], "created_at": iso(j.created_at), "created_by": u.full_name if u else None}
             for j, u in db.execute(stmt).all()]
@@ -390,7 +375,7 @@ def sync_integration(key: str, request: Request, dataset: str = Form(...), p: Pr
 
 # ── scoring ────────────────────────────────────────────────────────────────
 @router.post("/scores/recompute")
-def recompute_scores(request: Request, department_id: Optional[int] = None, p: Principal = Depends(require_roles("hod", "admin")), db: Session = Depends(get_db)):
+def recompute_scores(request: Request, department_id: Optional[int] = None, p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     dept_id = require_department_scope(p, department_id)
     stmt = select(Student.id)
     if dept_id:
@@ -417,7 +402,7 @@ def _fmt(value, allowed: bool):
 
 
 @router.get("/exports/naac")
-def export_naac(request: Request, department_id: Optional[int] = None, p: Principal = Depends(require_roles("hod", "admin")), db: Session = Depends(get_db)):
+def export_naac(request: Request, department_id: Optional[int] = None, p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     dept_id = require_department_scope(p, department_id)
     stmt = select(Student).order_by(Student.usn)
     if dept_id:
@@ -448,7 +433,7 @@ def export_naac(request: Request, department_id: Optional[int] = None, p: Princi
 
 
 @router.get("/exports/students")
-def export_students(request: Request, band: Optional[str] = None, p: Principal = Depends(require_roles("mentor", "hod", "admin")), db: Session = Depends(get_db)):
+def export_students(request: Request, band: Optional[str] = None, p: Principal = Depends(require_roles("mentor", "admin")), db: Session = Depends(get_db)):
     stmt = scope_students(select(Student).order_by(Student.usn), p)
     if band:
         stmt = stmt.where(Student.risk_category.in_(band.split(",")))

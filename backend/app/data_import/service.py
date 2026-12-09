@@ -75,8 +75,8 @@ def prepare(books: dict[str, Workbook], cfg: ImportConfig, *, db: Optional[Sessi
             today: Optional[date] = None, only_branches: Optional[set[str]] = None) -> Prepared:
     """Extract + plan. With `db`, existing mentors, stored aliases and departments
     inform the plan; without it (dry run) only the files and approvals are used.
-    `only_branches` limits the import (e.g. an HOD's own department); other rows
-    are reported, not loaded."""
+    `only_branches` optionally limits the import to specific branches; other
+    rows are reported, not loaded."""
     ext = extract_all(books, cfg, sources)
     outside: list[ErrorRow] = []
     if only_branches is not None:

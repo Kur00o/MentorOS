@@ -151,7 +151,7 @@ def test_mentor_roster_hides_risk_metrics_but_keeps_mentee_identity(
 
 
 def test_student_and_mentor_feature_apis_return_503_when_data_is_unavailable(
-    as_student, as_mentor, as_hod, monkeypatch
+    as_student, as_mentor, as_admin, monkeypatch
 ):
     import backend.app.features.availability as availability_module
 
@@ -196,9 +196,9 @@ def test_student_and_mentor_feature_apis_return_503_when_data_is_unavailable(
     assert alerts.status_code == 503
     assert alerts.json()["error"]["code"] == "feature_unavailable"
 
-    # HOD access remains unchanged by the mentor-only risk gate.
-    hod_alerts = as_hod.get("/api/v1/alerts")
-    assert hod_alerts.status_code == 200
+    # Admin access remains unchanged by the mentor-only risk gate.
+    admin_alerts = as_admin.get("/api/v1/alerts")
+    assert admin_alerts.status_code == 200
 
 
 def test_insufficient_data_does_not_enable_mentor_risk_insights(monkeypatch):

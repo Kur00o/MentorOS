@@ -125,7 +125,6 @@ MENTOR_NAMES = {
     "ME": [("Dr. Prakash Shinde", "Associate Professor", "Thermal Engineering"), ("Prof. Leena D'Souza", "Assistant Professor", "Design"),
            ("Dr. Vivek Chavan", "Assistant Professor", "Manufacturing")],
 }
-HODS = {"CSE": "Dr. Rajesh Deshpande", "ECE": "Dr. Anjali Banerjee", "ME": "Dr. Suresh Patil"}
 ADMINS = [("Ananya Rao", "admin"), ("Kiran Mehta", "it.admin")]
 
 TOPICS = {
@@ -189,7 +188,6 @@ def clear_synthetic(db: Session) -> None:
     db.execute(delete(CompanionMessage).where(CompanionMessage.user_id.in_(syn_users)))
     db.execute(delete(AuditLog).where(AuditLog.user_id.in_(syn_users)))
     db.execute(delete(Notification).where(Notification.user_id.in_(syn_users)))
-    db.execute(Department.__table__.update().where(Department.is_synthetic.is_(True)).values(hod_user_id=None))
     db.execute(delete(Student).where(Student.is_synthetic.is_(True)))
     db.execute(delete(Mentor).where(Mentor.is_synthetic.is_(True)))
     db.execute(delete(User).where(User.is_synthetic.is_(True)))
@@ -250,13 +248,7 @@ def generate(db: Session, *, seed: int = 2026, today: Optional[date] = None) -> 
         db.add(u)
         admins.append(u)
     mentors: dict[str, list[Mentor]] = {}
-    hods: dict[str, User] = {}
     for code, _, _ in DEPARTMENTS:
-        hod_user = User(email=("hod@" + domain) if code == "CSE" else email_for(HODS[code]), full_name=HODS[code], role="hod",
-                        department_id=depts[code].id, phone=phone(), **tag)
-        used_emails.add(hod_user.email)
-        db.add(hod_user)
-        hods[code] = hod_user
         mentors[code] = []
         for j, (name, desig, spec) in enumerate(MENTOR_NAMES[code]):
             demo = code == "CSE" and j == 0
@@ -267,9 +259,6 @@ def generate(db: Session, *, seed: int = 2026, today: Optional[date] = None) -> 
             staff[name] = u
     db.flush()
     for code, _, _ in DEPARTMENTS:
-        depts[code].hod_user_id = hods[code].id
-        db.add(Mentor(user_id=hods[code].id, department_id=depts[code].id, designation="Professor & Head", specialization="Department leadership",
-                      office=f"{code} Block · HOD Office", max_mentees=0, is_accepting=False, **tag))
         for j, (name, desig, spec) in enumerate(MENTOR_NAMES[code]):
             m = Mentor(user_id=staff[name].id, department_id=depts[code].id, designation=desig, specialization=spec,
                        office=f"{code} Block · Cabin {201 + j}", max_mentees=16 if code != "CSE" else 15, **tag)
@@ -341,7 +330,7 @@ def generate(db: Session, *, seed: int = 2026, today: Optional[date] = None) -> 
             students.append((st, prof, code))
     db.flush()
 
-    # ── allocation (balanced, risk-aware; leave some unassigned for HOD demo) ─
+    # ── allocation (balanced, risk-aware; leave some unassigned for demo) ──
     est = {st.id: 0.35 * p.att * 100 + 0.35 * min(p.sgpa * 10, 100) + 0.15 * (p.sub * 90) for st, p, _ in students}
     for code, _, _ in DEPARTMENTS:
         pool = [(st, p) for st, p, c in students if c == code]
@@ -363,7 +352,7 @@ def generate(db: Session, *, seed: int = 2026, today: Optional[date] = None) -> 
                     continue
             st.mentor_id = target.id
             loads[target.id] += 1
-            db.add(Allocation(student_id=st.id, mentor_id=target.id, allocated_by=hods[code].id, method="seed",
+            db.add(Allocation(student_id=st.id, mentor_id=target.id, allocated_by=admins[0].id, method="seed",
                               reason="Initial allocation for term 2026-ODD", started_at=_dt(TERM_START - timedelta(days=5)), **tag))
 
     # ── attendance, marks, LMS, placement, results ─────────────────────────
@@ -607,13 +596,11 @@ def generate(db: Session, *, seed: int = 2026, today: Optional[date] = None) -> 
 
     # ── notifications for demo accounts ────────────────────────────────────
     demo_student = next(st for st, _, _ in students if st.user.email.startswith("student@"))
-    hod_cse = hods["CSE"]
     notes = [
         (demo_student.user, "meeting_scheduled", "New mentoring session scheduled", "Attendance & workload check-in · in 2 days", "/student/meetings"),
         (demo_student.user, "risk_alert", "Your attendance is trending down", "Three-week attendance is below your term average.", "/student/attendance"),
         (demo_mentor.user, "risk_alert", "3 mentees moved to Amber this week", "Review the attention queue on your dashboard.", "/mentor"),
         (demo_mentor.user, "meeting_request", "A mentee requested a meeting", "Open your agenda to confirm.", "/mentor/meetings"),
-        (hod_cse, "allocation", f"{sum(1 for st, _, c in students if c == 'CSE' and not st.mentor_id)} CSE students are waiting for a mentor", "Run allocation from the Allocation workspace.", "/hod/allocation"),
         (admins[0], "import", "Synthetic demo dataset loaded", f"{len(students)} students across {len(DEPARTMENTS)} departments.", "/admin/data"),
     ]
     for user, kind, title, body, link in notes:
@@ -625,11 +612,11 @@ def generate(db: Session, *, seed: int = 2026, today: Optional[date] = None) -> 
         "batch": BATCH_LABEL, "students": len(students), "departments": len(DEPARTMENTS),
         "mentors": sum(len(v) for v in mentors.values()), "meetings": len(meetings_rows), "weeks": weeks,
         "bands": result["bands"], "alerts_opened": result.get("alerts_opened", 0),
-        "demo_accounts": {r: f"{r}@{domain}" for r in ("student", "mentor", "hod", "admin")},
+        "demo_accounts": {r: f"{r}@{domain}" for r in ("student", "mentor", "admin")},
     }
 
 
 def demo_users(db: Session) -> list[User]:
     domain = settings.DEMO_EMAIL_DOMAIN
-    return db.scalars(select(User).where(User.email.in_([f"{r}@{domain}" for r in ("student", "mentor", "hod", "admin")]))).all()
+    return db.scalars(select(User).where(User.email.in_([f"{r}@{domain}" for r in ("student", "mentor", "admin")]))).all()
 
