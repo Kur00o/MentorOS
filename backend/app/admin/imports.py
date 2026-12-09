@@ -180,8 +180,6 @@ class Importer:
         st = self._students[key]
         if st is None:
             raise RowError("usn", f"No student with USN {usn}")
-        if self.p and self.p.role == "hod" and st.department_id != self.p.department_id:
-            raise RowError("usn", f"{usn} is outside your department")
         return st
 
     def _subject(self, code: str) -> Subject:
@@ -222,8 +220,6 @@ class Importer:
         dept = self.db.scalar(select(Department).where(func.upper(Department.code) == dept_code))
         if dept is None:
             raise RowError("department_code", f"Unknown department {dept_code}")
-        if self.p and self.p.role == "hod" and dept.id != self.p.department_id:
-            raise RowError("department_code", "HODs can only import their own department")
         semester = _int(row, "semester", lo=1, hi=10)
         st = self.db.scalar(select(Student).where(func.upper(Student.usn) == usn))
         if st is None:

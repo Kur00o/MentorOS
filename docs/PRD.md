@@ -1,15 +1,14 @@
 # Product Requirements Document (PRD) — MentorOS
 
 ## 1. Executive Summary
-MentorOS is an early-risk detection platform designed to streamline student mentoring. It integrates attendance, academics (grades), engagement, and placement metrics into a unified Student Success Score. This dashboard empowers HODs, Mentors, Admins, and Students to proactively identify risk bands and coordinate interventions.
+MentorOS is an early-risk detection platform designed to streamline student mentoring. It integrates attendance, academics (grades), engagement, and placement metrics into a unified Student Success Score. This dashboard empowers Mentors, Admins, and Students to proactively identify risk bands and coordinate interventions.
 
 ---
 
 ## 2. User Roles & Personas
 - **Student**: Monitors their own score, checks meeting histories, controls data-sharing consent, and interacts with the AI Companion.
 - **Mentor**: Tracks an assigned student roster, schedules mentoring sessions, and records session summaries.
-- **HOD (Head of Department)**: Evaluates department risk heatmaps, monitors mentor workloads, and reviews trends over semesters.
-- **Admin**: Manages user accounts, imports CSV student rosters, and exports compliance data for NAAC/NBA accreditation audits.
+- **Admin**: Evaluates department risk heatmaps, monitors mentor workloads and trends over semesters, runs risk-prioritised allocation, manages user accounts, imports CSV student rosters, and exports compliance data for NAAC/NBA accreditation audits.
 
 ---
 

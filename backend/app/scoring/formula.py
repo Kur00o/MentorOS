@@ -17,7 +17,7 @@ as 0 (it is improvable), missing placement profile counts as 0.
 
 Every caller — the scoring engine, the synthetic data generator, the
 "what-if" simulator and the tests — goes through these functions, so the
-number a student sees is the number a HOD sees.
+number a student sees is the number their mentor sees.
 """
 from __future__ import annotations
 

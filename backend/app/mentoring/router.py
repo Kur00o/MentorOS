@@ -195,7 +195,7 @@ def create_meeting(body: MeetingCreate, request: Request, p: Principal = Depends
     if p.role == "student":
         st = db.get(Student, p.student_id)
         if st is None or st.mentor_id is None:
-            raise bad_request("You don't have a mentor assigned yet — your HOD will allocate one soon.")
+            raise bad_request("You don't have a mentor assigned yet — your institution will allocate one soon.")
         status, requested_by = "requested", "student"
     else:
         if body.student_id is None:
@@ -205,7 +205,7 @@ def create_meeting(body: MeetingCreate, request: Request, p: Principal = Depends
             raise bad_request("This student has no mentor yet. Allocate a mentor first.")
         if p.role == "mentor" and st.mentor_id != p.mentor_id:
             raise forbidden("You can only schedule meetings with your own mentees")
-        status, requested_by = "scheduled", ("mentor" if p.role == "mentor" else "hod")
+        status, requested_by = "scheduled", ("mentor" if p.role == "mentor" else "admin")
     _check_clash(db, st.mentor_id, body.scheduled_at, body.duration_minutes)
     m = Meeting(
         mentor_id=st.mentor_id, student_id=st.id, title=body.title.strip(), agenda=body.agenda, scheduled_at=body.scheduled_at,
@@ -244,7 +244,7 @@ def update_meeting(meeting_id: int, body: MeetingUpdate, request: Request, p: Pr
     previous = m.status
     for k, v in data.items():
         setattr(m, k, v)
-    if previous == "requested" and p.role in ("mentor", "hod", "admin") and data.get("status") in (None, "scheduled"):
+    if previous == "requested" and p.role in ("mentor", "admin") and data.get("status") in (None, "scheduled"):
         m.status = "scheduled"
     student_user, mentor_user = _users_for(db, m)
     if m.status == "cancelled":
@@ -411,7 +411,7 @@ def list_alerts(
     severity: Optional[Literal["high", "medium", "low"]] = None,
     student_id: Optional[int] = None,
     limit: int = Query(default=200, ge=1, le=500),
-    p: Principal = Depends(require_roles("mentor", "hod", "admin")),
+    p: Principal = Depends(require_roles("mentor", "admin")),
     db: Session = Depends(get_db),
 ):
     if p.role == "mentor":
@@ -434,7 +434,7 @@ def list_alerts(
 
 
 @alerts_router.patch("/{alert_id}")
-def update_alert(alert_id: int, body: AlertUpdate, request: Request, p: Principal = Depends(require_roles("mentor", "hod", "admin")), db: Session = Depends(get_db)):
+def update_alert(alert_id: int, body: AlertUpdate, request: Request, p: Principal = Depends(require_roles("mentor", "admin")), db: Session = Depends(get_db)):
     if p.role == "mentor":
         require_feature_configured("mentor_risk_insights", db)
     a = db.get(RiskAlert, alert_id)

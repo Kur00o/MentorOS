@@ -17,7 +17,7 @@ A zero-valued LMS activity record is valid engagement data. A student's individu
 
 Mentor risk insights become available when at least one supported risk rule has usable source data. Existing alert rows alone do not enable the feature. If risk insights are unavailable, the mentor dashboard and roster keep core mentoring information available while hiding risk metrics, attention queues, and alerts. Mentor alert APIs return `503 feature_unavailable` until the feature is ready.
 
-HOD and Admin access is unchanged. Meeting workflows, meeting logs, and other mentoring operations remain available regardless of risk-insight availability.
+Admin access is unchanged. Meeting workflows, meeting logs, and other mentoring operations remain available regardless of risk-insight availability.
 
 ## Ownership boundaries
 

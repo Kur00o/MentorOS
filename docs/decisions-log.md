@@ -23,7 +23,7 @@ Record key technical decisions made over the course of building MentorOS.
 ## ADR 3: Supabase is the system of record; the API is the only data path
 - **Status**: Approved (consolidation, Nov 2026)
 - **Decision**: Supabase Postgres (provisioned through Vercel Storage) is the primary store, Supabase Auth issues identities, Supabase Storage holds avatars/resumes. All reads and writes go through FastAPI, which resolves roles from the `users` table. RLS is enabled on every table with no policies and `anon`/`authenticated` grants are revoked, so PostgREST exposes nothing.
-- **Consequence**: one enforcement point for permissions (admin → all, HOD → department, mentor → mentees, student → self); the legacy local-password login and auto-created student profiles were removed. Accounts are admin-provisioned only.
+- **Consequence**: one enforcement point for permissions (admin → all, mentor → mentees, student → self); the legacy local-password login and auto-created student profiles were removed. Accounts are admin-provisioned only.
 
 ## ADR 4: One Vercel project for SPA + FastAPI; no Celery in the hosted stack
 - **Status**: Approved

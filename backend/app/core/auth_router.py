@@ -28,7 +28,7 @@ def public_config():
 @router.get("/me")
 def me(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     u = p.user
-    mentor = db.scalar(select(Mentor).where(Mentor.user_id == u.id)) if p.role in ("mentor", "hod") else None
+    mentor = db.scalar(select(Mentor).where(Mentor.user_id == u.id)) if p.role == "mentor" else None
     return {
         "id": u.id,
         "email": u.email,
