@@ -82,7 +82,7 @@ export default function StudentHome() {
                 ))}
                 <Link to="/student/meetings" className="link-draw inline-flex items-center gap-1 text-sm text-pen">All mentoring notes <ArrowRight size={13} /></Link>
               </div>
-            ) : <p className="text-sm text-graphite">Your HOD allocates mentors — at-risk students are matched first.</p>}
+            ) : <p className="text-sm text-graphite">Your institution allocates mentors — at-risk students are matched first.</p>}
           </Sheet>
         </Reveal>
       </div>

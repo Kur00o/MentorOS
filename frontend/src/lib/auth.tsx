@@ -18,7 +18,9 @@ interface AuthState {
 
 const Ctx = createContext<AuthState | null>(null);
 
-export const homeFor = (role: Role) => ({ student: "/student", mentor: "/mentor", hod: "/hod", admin: "/admin" })[role];
+export const homeFor = (role: Role) => ({ student: "/student", mentor: "/mentor", admin: "/admin" })[role];
+
+const SUPPORTED_ROLES = ["student", "mentor", "admin"];
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
@@ -35,6 +37,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     try {
       const profile = await api.get<Me>("/auth/me");
+      if (!SUPPORTED_ROLES.includes(profile.role)) {
+        throw new ApiError(403, "role_unsupported", "This account type is no longer supported. Contact your administrator.");
+      }
       setMe(profile);
       setError(null);
       setStatus("ready");

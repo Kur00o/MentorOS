@@ -29,7 +29,7 @@ export default function Roster() {
   const { data, isLoading, error, refetch, isFetching } = useStudents(params);
   const depts = useDepartments(role === "admin");
   const onSort = (k: SortKey) => { if (k === sort) setOrder(order === "asc" ? "desc" : "asc"); else { setSort(k); setOrder(k === "name" ? "asc" : "asc"); } };
-  const title = role === "mentor" ? "Your mentees" : role === "hod" ? "Department students" : "All students";
+  const title = role === "mentor" ? "Your mentees" : "All students";
   const pages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
   return (
     <>

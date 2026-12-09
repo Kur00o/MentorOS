@@ -1,4 +1,4 @@
-export type Role = "student" | "mentor" | "hod" | "admin";
+export type Role = "student" | "mentor" | "admin";
 export type Band = "green" | "amber" | "coral" | "insufficient_data";
 export type Pillar = "attendance" | "academic" | "engagement" | "placement";
 
@@ -360,7 +360,6 @@ export interface Institution {
     id: number;
     code: string;
     name: string;
-    hod: string | null;
     students: number;
     avg_score: number | null;
     bands: Record<Band, number>;
