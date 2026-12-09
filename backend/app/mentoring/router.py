@@ -13,6 +13,7 @@ from backend.app.core.audit import audit
 from backend.app.core.database import get_db
 from backend.app.core.deps import Principal, can_access_student, get_accessible_student, get_principal, require_roles, scope_students
 from backend.app.core.errors import bad_request, conflict, forbidden, not_found
+from backend.app.features.availability import resolve_feature_availability, require_feature_configured
 from backend.app.integrations.messaging import notify, post_webhook
 from backend.app.models import Meeting, MeetingLog, Mentor, RiskAlert, Student, User
 from backend.app.students.service import alert_dict, list_rows, meeting_dict
@@ -194,7 +195,7 @@ def create_meeting(body: MeetingCreate, request: Request, p: Principal = Depends
     if p.role == "student":
         st = db.get(Student, p.student_id)
         if st is None or st.mentor_id is None:
-            raise bad_request("You don't have a mentor assigned yet — your HOD will allocate one soon.")
+            raise bad_request("You don't have a mentor assigned yet — your institution will allocate one soon.")
         status, requested_by = "requested", "student"
     else:
         if body.student_id is None:
@@ -204,7 +205,7 @@ def create_meeting(body: MeetingCreate, request: Request, p: Principal = Depends
             raise bad_request("This student has no mentor yet. Allocate a mentor first.")
         if p.role == "mentor" and st.mentor_id != p.mentor_id:
             raise forbidden("You can only schedule meetings with your own mentees")
-        status, requested_by = "scheduled", ("mentor" if p.role == "mentor" else "hod")
+        status, requested_by = "scheduled", ("mentor" if p.role == "mentor" else "admin")
     _check_clash(db, st.mentor_id, body.scheduled_at, body.duration_minutes)
     m = Meeting(
         mentor_id=st.mentor_id, student_id=st.id, title=body.title.strip(), agenda=body.agenda, scheduled_at=body.scheduled_at,
@@ -243,7 +244,7 @@ def update_meeting(meeting_id: int, body: MeetingUpdate, request: Request, p: Pr
     previous = m.status
     for k, v in data.items():
         setattr(m, k, v)
-    if previous == "requested" and p.role in ("mentor", "hod", "admin") and data.get("status") in (None, "scheduled"):
+    if previous == "requested" and p.role in ("mentor", "admin") and data.get("status") in (None, "scheduled"):
         m.status = "scheduled"
     student_user, mentor_user = _users_for(db, m)
     if m.status == "cancelled":
@@ -327,7 +328,14 @@ def mentor_dashboard(p: Principal = Depends(require_roles("mentor")), db: Sessio
     if mentor is None:
         raise not_found("Mentor profile")
     students = db.scalars(select(Student).where(Student.mentor_id == mentor.id)).all()
-    rows = list_rows(db, students)
+    risk_insights_available = (
+        resolve_feature_availability(db)["mentor_risk_insights"]["status"] == "configured"
+    )
+    rows = list_rows(
+        db,
+        students,
+        include_risk_metrics=risk_insights_available,
+    )
     now = _now()
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     meetings = db.scalars(select(Meeting).where(Meeting.mentor_id == mentor.id)).all()
@@ -336,27 +344,55 @@ def mentor_dashboard(p: Principal = Depends(require_roles("mentor")), db: Sessio
     requests = [m for m in meetings if m.status == "requested"]
     recent_logs = sorted([m for m in meetings if m.log is not None], key=lambda m: m.log.logged_at, reverse=True)[:6]
     open_actions = sum(1 for m in meetings if m.log for a in (m.log.action_items or []) if not a.get("done"))
-    alerts = db.scalars(select(RiskAlert).join(Student, Student.id == RiskAlert.student_id)
-                        .where(Student.mentor_id == mentor.id, RiskAlert.status == "open")
-                        .order_by(RiskAlert.severity, RiskAlert.created_at.desc())).all()
-    sev_rank = {"high": 0, "medium": 1, "low": 2}
-    alerts = sorted(alerts, key=lambda a: (sev_rank.get(a.severity, 3), -(a.created_at.timestamp() if a.created_at else 0)))
+    alerts = []
+    attention = []
+    bands = {b: 0 for b in ("green", "amber", "coral", "insufficient_data")}
+    avg_score = None
+    high_alerts = 0
 
-    def priority(r):
-        band_rank = {"coral": 0, "amber": 1, "insufficient_data": 2, "green": 3}[r["band"]]
-        return (-r["high_alerts"], band_rank, r["delta"] or 0, r["score"] or 0)
+    if risk_insights_available:
+        alerts = db.scalars(
+            select(RiskAlert)
+            .join(Student, Student.id == RiskAlert.student_id)
+            .where(
+                Student.mentor_id == mentor.id,
+                RiskAlert.status == "open",
+            )
+            .order_by(RiskAlert.severity, RiskAlert.created_at.desc())
+        ).all()
+        sev_rank = {"high": 0, "medium": 1, "low": 2}
+        alerts = sorted(
+            alerts,
+            key=lambda a: (
+                sev_rank.get(a.severity, 3),
+                -(a.created_at.timestamp() if a.created_at else 0),
+            ),
+        )
 
-    attention = sorted([r for r in rows if r["band"] in ("coral", "amber") or r["high_alerts"]], key=priority)[:8]
-    bands = {b: sum(1 for r in rows if r["band"] == b) for b in ("green", "amber", "coral", "insufficient_data")}
-    scored = [r["score"] for r in rows if r["score"] is not None]
+        def priority(r):
+            band_rank = {"coral": 0, "amber": 1, "insufficient_data": 2, "green": 3}[r["band"]]
+            return (-r["high_alerts"], band_rank, r["delta"] or 0, r["score"] or 0)
+
+        attention = sorted(
+            [r for r in rows if r["band"] in ("coral", "amber") or r["high_alerts"]],
+            key=priority,
+        )[:8]
+        bands = {
+            b: sum(1 for r in rows if r["band"] == b)
+            for b in ("green", "amber", "coral", "insufficient_data")
+        }
+        scored = [r["score"] for r in rows if r["score"] is not None]
+        avg_score = round(sum(scored) / len(scored), 1) if scored else None
+        high_alerts = len({a.student_id for a in alerts if a.severity == "high"})
     completed_month = sum(1 for m in meetings if m.status == "completed" and _aware(m.scheduled_at) >= month_start)
     covered = {m.student_id for m in meetings if m.status == "completed" and _aware(m.scheduled_at) >= now - timedelta(days=45)}
     return {
         "mentor": {"id": mentor.id, "name": p.user.full_name, "designation": mentor.designation, "department": mentor.department.code,
                    "max_mentees": mentor.max_mentees, "specialization": mentor.specialization},
+        "risk_insights_available": risk_insights_available,
         "kpis": {
-            "mentees": len(rows), "capacity": mentor.max_mentees, "avg_score": round(sum(scored) / len(scored), 1) if scored else None,
-            "bands": bands, "open_alerts": len(alerts), "high_alerts": len({a.student_id for a in alerts if a.severity == "high"}),
+            "mentees": len(rows), "capacity": mentor.max_mentees, "avg_score": avg_score,
+            "bands": bands, "open_alerts": len(alerts), "high_alerts": high_alerts,
             "meetings_this_month": completed_month, "pending_requests": len(requests), "open_action_items": open_actions,
             "coverage_45d": round(len(covered) / len(rows) * 100) if rows else 0,
         },
@@ -375,9 +411,11 @@ def list_alerts(
     severity: Optional[Literal["high", "medium", "low"]] = None,
     student_id: Optional[int] = None,
     limit: int = Query(default=200, ge=1, le=500),
-    p: Principal = Depends(require_roles("mentor", "hod", "admin")),
+    p: Principal = Depends(require_roles("mentor", "admin")),
     db: Session = Depends(get_db),
 ):
+    if p.role == "mentor":
+        require_feature_configured("mentor_risk_insights", db)
     stmt = scope_students(select(RiskAlert, Student).join(Student, Student.id == RiskAlert.student_id), p)
     if status == "active":
         stmt = stmt.where(RiskAlert.status != "resolved")
@@ -396,7 +434,9 @@ def list_alerts(
 
 
 @alerts_router.patch("/{alert_id}")
-def update_alert(alert_id: int, body: AlertUpdate, request: Request, p: Principal = Depends(require_roles("mentor", "hod", "admin")), db: Session = Depends(get_db)):
+def update_alert(alert_id: int, body: AlertUpdate, request: Request, p: Principal = Depends(require_roles("mentor", "admin")), db: Session = Depends(get_db)):
+    if p.role == "mentor":
+        require_feature_configured("mentor_risk_insights", db)
     a = db.get(RiskAlert, alert_id)
     if a is None:
         raise not_found("Alert")

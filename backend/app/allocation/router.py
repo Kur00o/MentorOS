@@ -78,7 +78,7 @@ def _record(db: Session, student: Student, mentor: Mentor, p: Principal, method:
 
 
 @router.get("/overview")
-def overview(department_id: Optional[int] = None, p: Principal = Depends(require_roles("hod", "admin")), db: Session = Depends(get_db)):
+def overview(department_id: Optional[int] = None, p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     dept_id = require_department_scope(p, department_id)
     m_stmt = select(Mentor).join(User, User.id == Mentor.user_id).where(User.is_active.is_(True))
     s_stmt = select(Student).where(Student.mentor_id.is_(None), Student.status == "active")
@@ -95,7 +95,7 @@ def overview(department_id: Optional[int] = None, p: Principal = Depends(require
     total = db.scalar(total_q) or 0
     capacity = sum(m["capacity"] for m in mentors if m["is_accepting"])
     assigned = sum(m["load"] for m in mentors)
-    departments = [{"id": d.id, "code": d.code, "name": d.name} for d in db.scalars(select(Department).order_by(Department.code))] if p.role == "admin" else []
+    departments = [{"id": d.id, "code": d.code, "name": d.name} for d in db.scalars(select(Department).order_by(Department.code))]
     return {
         "department_id": dept_id, "departments": departments, "mentors": mentors, "pending": pending,
         "stats": {
@@ -107,7 +107,7 @@ def overview(department_id: Optional[int] = None, p: Principal = Depends(require
 
 
 @router.post("/auto")
-def auto_allocate(body: AutoAllocateIn, request: Request, p: Principal = Depends(require_roles("hod", "admin")), db: Session = Depends(get_db)):
+def auto_allocate(body: AutoAllocateIn, request: Request, p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     dept_id = require_department_scope(p, body.department_id)
     s_stmt = select(Student).where(Student.mentor_id.is_(None), Student.status == "active")
     m_stmt = select(Mentor).join(User, User.id == Mentor.user_id).where(User.is_active.is_(True), Mentor.is_accepting.is_(True))
@@ -147,7 +147,7 @@ def auto_allocate(body: AutoAllocateIn, request: Request, p: Principal = Depends
 
 
 @router.post("/assign")
-def assign(body: AssignIn, request: Request, p: Principal = Depends(require_roles("hod", "admin")), db: Session = Depends(get_db)):
+def assign(body: AssignIn, request: Request, p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     st = get_accessible_student(db, p, body.student_id)
     mentor = db.get(Mentor, body.mentor_id)
     if mentor is None:
@@ -173,7 +173,7 @@ def assign(body: AssignIn, request: Request, p: Principal = Depends(require_role
 
 
 @router.delete("/students/{student_id}")
-def unassign(student_id: int, request: Request, p: Principal = Depends(require_roles("hod", "admin")), db: Session = Depends(get_db)):
+def unassign(student_id: int, request: Request, p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     st = get_accessible_student(db, p, student_id)
     if st.mentor_id is None:
         raise bad_request("This student has no mentor assigned.")
@@ -187,7 +187,7 @@ def unassign(student_id: int, request: Request, p: Principal = Depends(require_r
 
 
 @router.patch("/mentors/{mentor_id}")
-def update_capacity(mentor_id: int, body: CapacityIn, request: Request, p: Principal = Depends(require_roles("hod", "admin")), db: Session = Depends(get_db)):
+def update_capacity(mentor_id: int, body: CapacityIn, request: Request, p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     mentor = db.get(Mentor, mentor_id)
     if mentor is None:
         raise not_found("Mentor")
@@ -205,10 +205,8 @@ def update_capacity(mentor_id: int, body: CapacityIn, request: Request, p: Princ
 
 
 @router.get("/history")
-def history(student_id: Optional[int] = None, limit: int = 100, p: Principal = Depends(require_roles("hod", "admin")), db: Session = Depends(get_db)):
+def history(student_id: Optional[int] = None, limit: int = 100, p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     stmt = select(Allocation, Student, Mentor).join(Student, Student.id == Allocation.student_id).join(Mentor, Mentor.id == Allocation.mentor_id)
-    if p.role == "hod":
-        stmt = stmt.where(Student.department_id == p.department_id)
     if student_id:
         stmt = stmt.where(Allocation.student_id == student_id)
     rows = db.execute(stmt.order_by(Allocation.started_at.desc()).limit(min(limit, 500))).all()

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, Lock, ShieldCheck } from "lucide-react";
+import { Camera, KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { date } from "@/lib/format";
@@ -7,6 +7,7 @@ import { useAction, useMyOverview } from "@/lib/queries";
 import type { Overview } from "@/lib/types";
 import { Avatar, Badge, Button, ErrorNote, Field, Input, PageHeader, Sheet, Textarea, Toggle } from "@/ui/core";
 import { PageSkeleton } from "./StudentHome";
+import { ChangePasswordDialog } from "@/features/account/ChangePassword";
 
 const CONSENT_COPY = {
   academic: ["Academic records", "Include SGPA and internal marks in NAAC/NBA accreditation exports."],
@@ -44,6 +45,7 @@ export default function StudentProfile() {
   const { refreshMe, me } = useAuth();
   const { data: ov, isLoading, error, refetch } = useMyOverview();
   const fileRef = useRef<HTMLInputElement>(null);
+  const [changingPassword, setChangingPassword] = useState(false);
   const avatar = useAction((file: File) => { const fd = new FormData(); fd.append("file", file); return api.post("/students/me/avatar", fd); },
     { success: "Photo updated", invalidate: [["overview"]], onSuccess: () => refreshMe() });
   const consent = useAction((v: { category: string; consented: boolean }) => api.patch(`/students/${ov!.profile.id}/consents`, v), { success: "Preference saved · logged for audit", invalidate: [["overview"]] });
@@ -51,7 +53,9 @@ export default function StudentProfile() {
   if (error || !ov) return <ErrorNote error={error} retry={() => refetch()} />;
   return (
     <>
-      <PageHeader eyebrow="Profile & privacy" title="Your record, your say." sub="Edit your contact details and decide how your data is shared beyond mentoring." />
+      <PageHeader eyebrow="Profile & privacy" title="Your record, your say." sub="Edit your contact details and decide how your data is shared beyond mentoring."
+        actions={<Button icon={<KeyRound size={15} />} onClick={() => setChangingPassword(true)}>Change password</Button>} />
+      <ChangePasswordDialog open={changingPassword} onOpenChange={setChangingPassword} />
       <div className="grid gap-4 lg:grid-cols-[1fr_420px]">
         <div className="space-y-4">
           <Sheet>
@@ -71,7 +75,7 @@ export default function StudentProfile() {
           <ProfileForm ov={ov} />
         </div>
         <Sheet tone="stack" label="DPDP Act 2023" title="Data sharing consent">
-          <p className="text-sm text-graphite">Your mentor and HOD always see your records for institutional mentoring. These switches control accreditation exports and sharing outside the department.</p>
+          <p className="text-sm text-graphite">Your mentor and administrators always see your records for institutional mentoring. These switches control accreditation exports and sharing outside the department.</p>
           {ov.profile.is_under_18 && <div className="mt-4 flex items-start gap-2 rounded-md bg-watch-wash px-3 py-2.5 text-sm text-watch"><Lock size={15} className="mt-0.5" />You’re under 18, so verifiable parental consent is required. Contact the admin office to change these.</div>}
           <ul className="mt-5 divide-y divide-rule/10">
             {(Object.keys(CONSENT_COPY) as (keyof typeof CONSENT_COPY)[]).map((k) => {

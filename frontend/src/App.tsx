@@ -4,6 +4,7 @@ import { homeFor, useAuth } from "@/lib/auth";
 import type { Role } from "@/lib/types";
 import { Shell, Wordmark } from "@/app/Shell";
 import { Button, Skeleton } from "@/ui/core";
+import { FeatureGate } from "@/features/availability/FeatureGate";
 
 const Landing = lazy(() => import("@/pages/public/Landing"));
 const Login = lazy(() => import("@/pages/public/Login"));
@@ -18,7 +19,7 @@ const Roster = lazy(() => import("@/pages/staff/Roster"));
 const StudentDetail = lazy(() => import("@/pages/staff/StudentDetail"));
 const MeetingsBoard = lazy(() => import("@/pages/staff/MeetingsBoard"));
 const AlertsBoard = lazy(() => import("@/pages/staff/AlertsBoard"));
-const DepartmentAnalytics = lazy(() => import("@/pages/hod/DepartmentAnalytics"));
+const DepartmentAnalytics = lazy(() => import("@/pages/admin/DepartmentAnalytics"));
 const Allocation = lazy(() => import("@/pages/hod/Allocation"));
 const DataReports = lazy(() => import("@/pages/staff/DataReports"));
 const AdminHome = lazy(() => import("@/pages/admin/AdminHome"));
@@ -78,8 +79,6 @@ function Callback() {
   return <Splash />;
 }
 
-const staff = (r: Role) => r === "admin" ? ["admin"] as Role[] : [r];
-
 export default function App() {
   return (
     <Suspense fallback={<Splash />}>
@@ -90,29 +89,19 @@ export default function App() {
 
         <Route element={<RequireRole roles={["student"]}><Shell /></RequireRole>}>
           <Route path="/student" element={<StudentHome />} />
-          <Route path="/student/attendance" element={<StudentAttendance />} />
-          <Route path="/student/academics" element={<StudentAcademics />} />
+          <Route path="/student/attendance" element={<FeatureGate feature="attendance"><StudentAttendance /></FeatureGate>} />
+          <Route path="/student/academics" element={<FeatureGate feature="academics"><StudentAcademics /></FeatureGate>} />
           <Route path="/student/meetings" element={<StudentMeetings />} />
           <Route path="/student/placement" element={<StudentPlacement />} />
           <Route path="/student/profile" element={<StudentProfile />} />
         </Route>
 
-        <Route element={<RequireRole roles={staff("mentor")}><Shell /></RequireRole>}>
+        <Route element={<RequireRole roles={["mentor"]}><Shell /></RequireRole>}>
           <Route path="/mentor" element={<MentorToday />} />
           <Route path="/mentor/mentees" element={<Roster />} />
           <Route path="/mentor/students/:id" element={<StudentDetail />} />
           <Route path="/mentor/meetings" element={<MeetingsBoard />} />
-          <Route path="/mentor/alerts" element={<AlertsBoard />} />
-        </Route>
-
-        <Route element={<RequireRole roles={staff("hod")}><Shell /></RequireRole>}>
-          <Route path="/hod" element={<DepartmentAnalytics />} />
-          <Route path="/hod/students" element={<Roster />} />
-          <Route path="/hod/students/:id" element={<StudentDetail />} />
-          <Route path="/hod/allocation" element={<Allocation />} />
-          <Route path="/hod/alerts" element={<AlertsBoard />} />
-          <Route path="/hod/meetings" element={<MeetingsBoard />} />
-          <Route path="/hod/reports" element={<DataReports />} />
+          <Route path="/mentor/alerts" element={<FeatureGate feature="mentor_risk_insights"><AlertsBoard /></FeatureGate>} />
         </Route>
 
         <Route element={<RequireRole roles={["admin"]}><Shell /></RequireRole>}>

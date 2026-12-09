@@ -35,15 +35,29 @@ class StudentSignals:
     skills_count: int = 0
     certifications_count: int = 0
     cohort_avg_logins: Optional[float] = None
+    placement_available: bool = False
 
     def score(self) -> formula.ScoreResult:
+        placement = (
+            formula.placement_component(
+                self.has_resume,
+                self.skills_count,
+                self.certifications_count,
+            )
+            if self.placement_available
+            else None
+        )
+
         return formula.compose(
             formula.attendance_component(self.attendance_pairs),
             formula.academic_component(self.sgpa),
             formula.engagement_component(
-                self.login_count, self.cohort_avg_logins, self.assignments_submitted, self.assignments_total
+                self.login_count,
+                self.cohort_avg_logins,
+                self.assignments_submitted,
+                self.assignments_total,
             ),
-            formula.placement_component(self.has_resume, self.skills_count, self.certifications_count),
+            placement,
         )
 
 
@@ -55,14 +69,16 @@ def gather_signals(db: Session, student_ids: Optional[Iterable[int]] = None, per
         if not ids:
             return {}
         q = q.where(Student.id.in_(ids))
-    signals = {sid: StudentSignals(sid, dept, sgpa=sgpa) for sid, dept, sgpa in db.execute(q)}
+    signals = {sid: StudentSignals(sid, dept, sgpa=sgpa)
+               for sid, dept, sgpa in db.execute(q)}
     if not signals:
         return {}
     sid_list = list(signals)
 
     for sid, attended, total in db.execute(
         select(AttendanceRecord.student_id, AttendanceRecord.attended_classes, AttendanceRecord.total_classes).where(
-            AttendanceRecord.period == period, AttendanceRecord.student_id.in_(sid_list)
+            AttendanceRecord.period == period, AttendanceRecord.student_id.in_(
+                sid_list)
         )
     ):
         signals[sid].attendance_pairs.append((attended, total))
@@ -95,6 +111,7 @@ def gather_signals(db: Session, student_ids: Optional[Iterable[int]] = None, per
         )
     ):
         s = signals[sid]
+        s.placement_available = True
         s.has_resume = bool(has_resume)
         s.skills_count = len(skills or [])
         s.certifications_count = len(certs or [])
@@ -121,7 +138,8 @@ def recompute(
     if not results:
         return {"count": 0, "period": period, "bands": {}}
     now = datetime.now(timezone.utc)
-    students = {s.id: s for s in db.scalars(select(Student).where(Student.id.in_(list(results))))}
+    students = {s.id: s for s in db.scalars(
+        select(Student).where(Student.id.in_(list(results))))}
     rows = []
     bands: dict[str, int] = defaultdict(int)
     for sid, res in results.items():
@@ -144,7 +162,8 @@ def recompute(
             )
         )
         st.score_delta = (
-            round(res.total_score - previous, 2) if res.total_score is not None and previous is not None else None
+            round(res.total_score - previous,
+                  2) if res.total_score is not None and previous is not None else None
         )
         st.success_score = res.total_score
         st.attendance_pct = res.attendance_component
@@ -153,6 +172,7 @@ def recompute(
         bands[res.risk_category] += 1
     db.add_all(rows)
     db.flush()
-    alerts = detect_for_students(db, list(results), period=period) if detect_risk else 0
+    alerts = detect_for_students(
+        db, list(results), period=period) if detect_risk else 0
     db.commit()
     return {"count": len(results), "period": period, "bands": dict(bands), "alerts_opened": alerts}

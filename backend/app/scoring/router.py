@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
 from backend.app.core.deps import Principal, get_accessible_student, get_principal
+from backend.app.features.availability import require_feature_configured
 from backend.app.scoring import engine, formula
 
 router = APIRouter()
@@ -38,6 +39,8 @@ def get_formula():
 def live_score(student_id: int, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     """Read-only live computation from source tables (does not persist)."""
     st = get_accessible_student(db, p, student_id)
+    if p.role in ("student", "mentor"):
+        require_feature_configured("student_signal", db)
     res = engine.compute_scores(db, [st.id])[st.id]
     return {"student_id": st.id, "usn": st.usn, **res.as_dict()}
 
@@ -47,6 +50,8 @@ def simulate(student_id: int, body: SimulateIn, p: Principal = Depends(get_princ
     """What-if: override any inputs and see the resulting score and band,
     computed by the same formula as the real score."""
     st = get_accessible_student(db, p, student_id)
+    if p.role in ("student", "mentor"):
+        require_feature_configured("student_signal", db)
     sig = engine.gather_signals(db, [st.id])[st.id]
     current = sig.score()
     att = body.attendance if body.attendance is not None else current.attendance_component

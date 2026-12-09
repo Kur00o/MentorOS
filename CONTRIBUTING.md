@@ -16,7 +16,7 @@ mentoros/
 │   │   │   ├── auth/          # Login, Landing page
 │   │   │   ├── student/       # Student dashboard
 │   │   │   ├── mentor/        # Mentor dashboard
-│   │   │   └── admin/         # HOD and Admin dashboards
+│   │   │   └── admin/         # Admin dashboards
 │   │   ├── components/        # Reusable UI primitives and layouts
 │   │   └── lib/               # API client and auth helpers
 │   └── package.json
@@ -29,7 +29,7 @@ mentoros/
 │   │   ├── students/          # Profiles, CSV import, consent log (Team A)
 │   │   ├── scoring/           # Student Success Score batch recalculations (Team B)
 │   │   ├── mentoring/         # Mentor roster, allocation, and dashboard (Team B)
-│   │   └── admin/             # Admin/HOD controls and exports (Team C)
+│   │   └── admin/             # Admin controls and exports (Team C)
 │   ├── alembic/               # Linear database migrations
 │   └── tests/                 # Backend tests (pytest)
 ├── docs/                      # Schema, scoring formulas, and API contracts
@@ -41,7 +41,7 @@ mentoros/
 ### Team Splits & Boundaries
 - **Team A — Identity & Data**: `auth/` and `students/`. Configures login sessions, password resets, profiles, CSV data parsing, and user data consent.
 - **Team B — Signal & Mentoring**: `scoring/` and `mentoring/`. Controls success score calculations, batch recalculations, rosters, allocations, and session scheduler logs.
-- **Team C — Administrative Actions**: `admin/`. Handles user state actions (activate/deactivate), HOD reporting heatmaps, and accreditation (NAAC/NBA) data exports.
+- **Team C — Administrative Actions**: `admin/`. Handles user state actions (activate/deactivate), department reporting, and accreditation (NAAC/NBA) data exports.
 
 ---
 

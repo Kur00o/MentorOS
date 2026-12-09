@@ -4,13 +4,14 @@ import { ArrowRight, CalendarPlus, Sparkles } from "lucide-react";
 import { motion } from "motion/react";
 import { useAuth } from "@/lib/auth";
 import { BAND, date, greeting, num, relative, RULE_LABEL, time } from "@/lib/format";
-import { useMentorDashboard } from "@/lib/queries";
+import { useFeatureAvailability, useMentorDashboard } from "@/lib/queries";
 import type { Meeting, StudentRow } from "@/lib/types";
 import { Avatar, Badge, BandChip, Button, Delta, EASE, Empty, ErrorNote, PageHeader, Readout, Reveal, Sheet } from "@/ui/core";
 import { BandStrata, MicroTrace } from "@/ui/charts";
 import { LogDialog, ScheduleDialog } from "@/features/meetings/Meetings";
 import { PageSkeleton } from "@/pages/student/StudentHome";
 import { askCompanion } from "@/pages/staff/StudentDetail";
+import { FeatureContent } from "@/features/availability/FeatureGate";
 
 function AttentionCard({ r, i, onSchedule }: { r: StudentRow; i: number; onSchedule: (r: StudentRow) => void }) {
   return (
@@ -80,16 +81,18 @@ function Agenda({ meetings, onLog }: { meetings: Meeting[]; onLog: (m: Meeting) 
 export default function MentorToday() {
   const { me } = useAuth();
   const { data, isLoading, error, refetch } = useMentorDashboard();
+  const availability = useFeatureAvailability();
   const [schedule, setSchedule] = useState<StudentRow | null | "new">(null);
   const [logging, setLogging] = useState<Meeting | null>(null);
   if (isLoading) return <PageSkeleton />;
   if (error || !data) return <ErrorNote error={error} retry={() => refetch()} />;
   const k = data.kpis;
   const todayCount = data.upcoming.filter((m) => new Date(m.scheduled_at).toDateString() === new Date().toDateString()).length;
+  const riskInsightsConfigured = availability.data?.features?.mentor_risk_insights?.status === "configured";
   return (
     <>
       <PageHeader eyebrow={`${data.mentor.department} · ${data.mentor.designation}`} title={`${greeting()}, ${me?.full_name.replace(/^(Dr|Prof)\.\s*/, "").split(" ")[0]}.`}
-        sub={<>{todayCount ? `${todayCount} session${todayCount > 1 ? "s" : ""} today` : "No sessions today"} · <span className="text-critical">{k.bands.coral} critical</span> · {k.bands.amber} on watch{k.pending_requests ? ` · ${k.pending_requests} request${k.pending_requests > 1 ? "s" : ""} to confirm` : ""}.</>}
+        sub={<>{todayCount ? `${todayCount} session${todayCount > 1 ? "s" : ""} today` : "No sessions today"}{riskInsightsConfigured ? <> · <span className="text-critical">{k.bands.coral} critical</span> · {k.bands.amber} on watch</> : " · Risk insights will appear when institutional data integrations are configured"}{k.pending_requests ? ` · ${k.pending_requests} request${k.pending_requests > 1 ? "s" : ""} to confirm` : ""}.</>}
         actions={<>
           <Button variant="soft" icon={<Sparkles size={15} />} onClick={() => askCompanion("Who needs attention?")}>Ask companion</Button>
           <Button variant="ink" icon={<CalendarPlus size={15} />} onClick={() => setSchedule("new")}>Schedule</Button>
@@ -97,13 +100,17 @@ export default function MentorToday() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Readout label="Mentees" value={k.mentees} hint={`capacity ${k.capacity}`} />
-        <Readout label="Average score" value={k.avg_score} digits={1} tone={k.avg_score != null ? (k.avg_score >= 70 ? "green" : k.avg_score >= 50 ? "amber" : "coral") : undefined} />
-        <Readout label="Flagged high" value={k.high_alerts} tone={k.high_alerts ? "coral" : "green"} hint={`students · ${k.open_alerts} open alerts`} />
         <Readout label="Met · 45 days" value={k.coverage_45d} suffix="%" tone="pen" hint={`${k.meetings_this_month} sessions this month`} />
         <Readout label="Open actions" value={k.open_action_items} hint="across all mentees" className="col-span-2 lg:col-span-1" />
       </div>
 
-      <Sheet className="mt-4" label="Your roster" title="Band split"><BandStrata counts={k.bands} /></Sheet>
+      <FeatureContent feature="mentor_risk_insights">
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
+          <Readout label="Average score" value={k.avg_score} digits={1} tone={k.avg_score != null ? (k.avg_score >= 70 ? "green" : k.avg_score >= 50 ? "amber" : "coral") : undefined} />
+          <Readout label="Flagged high" value={k.high_alerts} tone={k.high_alerts ? "coral" : "green"} hint={`students · ${k.open_alerts} open alerts`} />
+        </div>
+        <Sheet className="mt-4" label="Your roster" title="Band split"><BandStrata counts={k.bands} /></Sheet>
+      </FeatureContent>
 
       <div className="mt-8 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
         <section>
@@ -111,6 +118,7 @@ export default function MentorToday() {
             <div><div className="readout">Attention queue</div><h2 className="font-display text-2xl">Who needs you first</h2></div>
             <Link to="/mentor/mentees" className="link-draw inline-flex items-center gap-1 text-sm text-pen">All mentees <ArrowRight size={13} /></Link>
           </div>
+          <FeatureContent feature="mentor_risk_insights">
           {data.attention.length ? (
             <ul className="grid gap-3 sm:grid-cols-2">{data.attention.map((r, i) => <AttentionCard key={r.id} r={r} i={i} onSchedule={setSchedule} />)}</ul>
           ) : <Sheet><Empty title="Everyone is on track" body="No Amber or Coral mentees right now." /></Sheet>}
@@ -127,6 +135,7 @@ export default function MentorToday() {
               <Link to="/mentor/alerts" className="mt-3 inline-block text-sm text-pen hover:underline">Review all alerts</Link>
             </Sheet>
           </Reveal>
+          </FeatureContent>
         </section>
         <aside className="space-y-6">
           <Sheet label="Agenda" title="Coming up"><Agenda meetings={data.upcoming} onLog={setLogging} /></Sheet>

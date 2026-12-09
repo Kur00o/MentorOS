@@ -1,5 +1,5 @@
 """Builds the Student 360° payload (used by the student's own dashboard and
-by mentors/HODs/admins), plus compact list rows."""
+by mentors/admins), plus compact list rows."""
 from __future__ import annotations
 
 from collections import defaultdict
@@ -54,7 +54,8 @@ def consent_state(student: Student) -> dict:
     out = {}
     for cat in CONSENT_CATEGORIES:
         c = explicit.get(cat)
-        consented = c.consented if c else (False if cat == "wellness" else True)
+        consented = c.consented if c else (
+            False if cat == "wellness" else True)
         out[cat] = {
             "consented": consented,
             "notice_version": c.notice_version if c else settings.PRIVACY_NOTICE_VERSION,
@@ -110,7 +111,8 @@ def score_block(student: Student, latest: Optional[StudentSuccessScore]) -> dict
         "engagement": latest.engagement_component if latest else None,
         "placement": latest.placement_component if latest else None,
     }
-    result = formula.compose(comps["attendance"], comps["academic"], comps["engagement"], comps["placement"])
+    result = formula.compose(
+        comps["attendance"], comps["academic"], comps["engagement"], comps["placement"])
     return {
         "total": student.success_score,
         "band": student.risk_category,
@@ -129,7 +131,8 @@ def build_overview(db: Session, student: Student, viewer: Principal) -> dict:
     staff = viewer.is_staff()
 
     history_rows = db.scalars(
-        select(StudentSuccessScore).where(StudentSuccessScore.student_id == sid).order_by(StudentSuccessScore.computed_at)
+        select(StudentSuccessScore).where(StudentSuccessScore.student_id ==
+                                          sid).order_by(StudentSuccessScore.computed_at)
     ).all()
     latest = history_rows[-1] if history_rows else None
     history = [
@@ -143,7 +146,8 @@ def build_overview(db: Session, student: Student, viewer: Principal) -> dict:
 
     # Attendance
     att_rows = db.execute(
-        select(AttendanceRecord, Subject).join(Subject, Subject.id == AttendanceRecord.subject_id)
+        select(AttendanceRecord, Subject).join(
+            Subject, Subject.id == AttendanceRecord.subject_id)
         .where(AttendanceRecord.student_id == sid, AttendanceRecord.period == period).order_by(Subject.code)
     ).all()
     subjects_att = []
@@ -151,7 +155,8 @@ def build_overview(db: Session, student: Student, viewer: Principal) -> dict:
     for rec, sub in att_rows:
         tot_a += rec.attended_classes
         tot_t += rec.total_classes
-        pct = rec.attended_classes / rec.total_classes * 100 if rec.total_classes else None
+        pct = rec.attended_classes / rec.total_classes * \
+            100 if rec.total_classes else None
         subjects_att.append({
             "subject_id": sub.id, "code": sub.code, "name": sub.name, "credits": sub.credits, "kind": sub.kind,
             "faculty": sub.faculty_name, "attended": rec.attended_classes, "total": rec.total_classes,
@@ -173,7 +178,8 @@ def build_overview(db: Session, student: Student, viewer: Principal) -> dict:
     sub_lookup = {s.id: s for _, s in att_rows}
     missing_ids = [k for k in marks_by_subject if k not in sub_lookup]
     if missing_ids:
-        sub_lookup.update({s.id: s for s in db.scalars(select(Subject).where(Subject.id.in_(missing_ids)))})
+        sub_lookup.update({s.id: s for s in db.scalars(
+            select(Subject).where(Subject.id.in_(missing_ids)))})
     for sub_id, items in marks_by_subject.items():
         sub = sub_lookup[sub_id]
         got = sum(i.marks_obtained for i in items)
@@ -185,46 +191,55 @@ def build_overview(db: Session, student: Student, viewer: Principal) -> dict:
         })
     subjects_marks.sort(key=lambda x: x["code"])
     semesters = [
-        {"semester": r.semester, "period": r.period, "sgpa": r.sgpa, "credits": r.credits_earned, "backlogs": r.backlogs}
+        {"semester": r.semester, "period": r.period, "sgpa": r.sgpa,
+            "credits": r.credits_earned, "backlogs": r.backlogs}
         for r in db.scalars(select(SemesterResult).where(SemesterResult.student_id == sid).order_by(SemesterResult.semester))
     ]
 
     # Engagement
-    lms = db.scalar(select(LmsActivity).where(LmsActivity.student_id == sid, LmsActivity.period == period))
+    lms = db.scalar(select(LmsActivity).where(
+        LmsActivity.student_id == sid, LmsActivity.period == period))
     cohort_avg = db.scalar(
-        select(func.avg(LmsActivity.login_count)).join(Student, Student.id == LmsActivity.student_id)
+        select(func.avg(LmsActivity.login_count)).join(
+            Student, Student.id == LmsActivity.student_id)
         .where(LmsActivity.period == period, Student.department_id == student.department_id)
     )
     lms_weekly = [
-        {"week": w.week_index, "logins": w.logins, "minutes": w.active_minutes, "submissions": w.submissions}
+        {"week": w.week_index, "logins": w.logins,
+            "minutes": w.active_minutes, "submissions": w.submissions}
         for w in db.scalars(select(LmsWeekly).where(LmsWeekly.student_id == sid, LmsWeekly.period == period).order_by(LmsWeekly.week_index))
     ]
 
     # Placement
     prof = student.placement_profile
     offers = [
-        {"id": o.id, "company": o.company, "role": o.role, "ctc_lpa": o.ctc_lpa, "status": o.status, "stage_date": iso(o.stage_date)}
+        {"id": o.id, "company": o.company, "role": o.role, "ctc_lpa": o.ctc_lpa,
+            "status": o.status, "stage_date": iso(o.stage_date)}
         for o in db.scalars(select(PlacementOffer).where(PlacementOffer.student_id == sid).order_by(PlacementOffer.stage_date.desc()))
     ]
 
     # Mentoring
-    meetings = db.scalars(select(Meeting).where(Meeting.student_id == sid).order_by(Meeting.scheduled_at.desc())).all()
+    meetings = db.scalars(select(Meeting).where(
+        Meeting.student_id == sid).order_by(Meeting.scheduled_at.desc())).all()
     now = datetime.now(timezone.utc)
 
     def _aware(d):
         return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
-    upcoming = sorted([m for m in meetings if m.status in ("scheduled", "requested") and _aware(m.scheduled_at) >= now], key=lambda m: m.scheduled_at)
+    upcoming = sorted([m for m in meetings if m.status in ("scheduled", "requested") and _aware(
+        m.scheduled_at) >= now], key=lambda m: m.scheduled_at)
     past = [m for m in meetings if m not in upcoming]
     open_actions = []
     for m in past:
         if m.log:
             for item in m.log.action_items or []:
                 if not item.get("done"):
-                    open_actions.append({**item, "meeting_id": m.id, "meeting_title": m.title})
+                    open_actions.append(
+                        {**item, "meeting_id": m.id, "meeting_title": m.title})
 
     alerts = db.scalars(
-        select(RiskAlert).where(RiskAlert.student_id == sid).order_by(RiskAlert.status != "open", RiskAlert.created_at.desc())
+        select(RiskAlert).where(RiskAlert.student_id == sid).order_by(
+            RiskAlert.status != "open", RiskAlert.created_at.desc())
     ).all()
 
     user = student.user  # None for imported students who have no sign-in account yet
@@ -241,75 +256,152 @@ def build_overview(db: Session, student: Student, viewer: Principal) -> dict:
         "date_of_birth": iso(student.date_of_birth) if (staff or viewer.student_id == sid) else None,
         "is_synthetic": student.is_synthetic, "has_login": student.has_login, "last_login_at": iso(user.last_login_at) if user else None,
     }
-    return {
+
+    # Feature availability is data-driven for student and mentor views.
+    # Admin retains the existing full response.
+    restricted_view = viewer.role in ("student", "mentor")
+
+    attendance_available = any(rec.total_classes > 0 for rec, _ in att_rows)
+    academics_available = (
+        student.sgpa is not None
+        or bool(semesters)
+        or any(item.max_marks > 0 for items in marks_by_subject.values() for item in items)
+    )
+    engagement_available = lms is not None
+    placement_available = prof is not None
+
+    score_available = (
+        attendance_available
+        and student.sgpa is not None
+        and engagement_available
+        and placement_available
+    )
+
+    result = {
         "profile": profile,
         "mentor": mentor_card(db, student.mentor_id),
-        "score": score_block(student, latest),
-        "history": history,
-        "attendance": {
-            "overall_pct": round(tot_a / tot_t * 100, 1) if tot_t else None,
-            "attended": tot_a, "total": tot_t, "requirement": formula.ATTENDANCE_REQUIREMENT,
-            "needed_for_75": formula.classes_needed_for(tot_a, tot_t), "can_skip": formula.classes_can_skip(tot_a, tot_t),
-            "subjects": subjects_att, "weekly": weekly,
-        },
-        "academics": {
-            "cgpa": student.cgpa, "sgpa": student.sgpa, "active_backlogs": student.active_backlogs,
-            "semesters": semesters, "subjects": subjects_marks,
-        },
-        "engagement": {
-            "login_count": lms.login_count if lms else None, "cohort_avg_logins": round(float(cohort_avg), 1) if cohort_avg else None,
-            "active_minutes": lms.active_minutes if lms else None,
-            "assignments_submitted": lms.assignments_submitted if lms else None, "assignments_total": lms.assignments_total if lms else None,
-            "quizzes_attempted": lms.quizzes_attempted if lms else None, "avg_quiz_score": lms.avg_quiz_score if lms else None,
-            "forum_posts": lms.forum_posts if lms else None, "last_active_at": iso(lms.last_active_at) if lms else None,
-            "weekly": lms_weekly,
-        },
-        "placement": {
-            "has_resume": bool(prof and prof.has_resume), "resume_available": bool(prof and prof.resume_path),
-            "skills": (prof.skills if prof else []) or [], "certifications": (prof.certifications if prof else []) or [],
-            "internships": prof.internships if prof else 0, "mock_tests_taken": prof.mock_tests_taken if prof else 0,
-            "aptitude_score": prof.aptitude_score if prof else None, "target_role": prof.target_role if prof else None,
-            "status": prof.status if prof else "not_started", "linkedin_url": prof.linkedin_url if prof else None,
-            "github_url": prof.github_url if prof else None, "offers": offers,
-        },
         "meetings": {
             "upcoming": [meeting_dict(m, include_private=staff) for m in upcoming],
             "past": [meeting_dict(m, include_private=staff) for m in past[:20]],
             "completed_count": sum(1 for m in meetings if m.status == "completed"),
             "open_action_items": open_actions,
         },
-        "alerts": [alert_dict(a) for a in alerts if a.status != "resolved"] + [alert_dict(a) for a in alerts if a.status == "resolved"][:5],
         "consents": consent_state(student),
         "period": period,
     }
 
+    if not restricted_view or score_available:
+        result["score"] = score_block(student, latest)
+        result["history"] = history
 
-def list_rows(db: Session, students: list[Student]) -> list[dict]:
+    if not restricted_view or attendance_available:
+        result["attendance"] = {
+            "overall_pct": round(tot_a / tot_t * 100, 1) if tot_t else None,
+            "attended": tot_a,
+            "total": tot_t,
+            "requirement": formula.ATTENDANCE_REQUIREMENT,
+            "needed_for_75": formula.classes_needed_for(tot_a, tot_t),
+            "can_skip": formula.classes_can_skip(tot_a, tot_t),
+            "subjects": subjects_att,
+            "weekly": weekly,
+        }
+
+    if not restricted_view or academics_available:
+        result["academics"] = {
+            "cgpa": student.cgpa,
+            "sgpa": student.sgpa,
+            "active_backlogs": student.active_backlogs,
+            "semesters": semesters,
+            "subjects": subjects_marks,
+        }
+
+    if not restricted_view or engagement_available:
+        result["engagement"] = {
+            "login_count": lms.login_count if lms else None,
+            "cohort_avg_logins": round(float(cohort_avg), 1) if cohort_avg is not None else None,
+            "active_minutes": lms.active_minutes if lms else None,
+            "assignments_submitted": lms.assignments_submitted if lms else None,
+            "assignments_total": lms.assignments_total if lms else None,
+            "quizzes_attempted": lms.quizzes_attempted if lms else None,
+            "avg_quiz_score": lms.avg_quiz_score if lms else None,
+            "forum_posts": lms.forum_posts if lms else None,
+            "last_active_at": iso(lms.last_active_at) if lms else None,
+            "weekly": lms_weekly,
+        }
+
+    if not restricted_view or placement_available:
+        result["placement"] = {
+            "has_resume": bool(prof and prof.has_resume),
+            "resume_available": bool(prof and prof.resume_path),
+            "skills": (prof.skills if prof else []) or [],
+            "certifications": (prof.certifications if prof else []) or [],
+            "internships": prof.internships if prof else 0,
+            "mock_tests_taken": prof.mock_tests_taken if prof else 0,
+            "aptitude_score": prof.aptitude_score if prof else None,
+            "target_role": prof.target_role if prof else None,
+            "status": prof.status if prof else "not_started",
+            "linkedin_url": prof.linkedin_url if prof else None,
+            "github_url": prof.github_url if prof else None,
+            "offers": offers,
+        }
+
+    # Risk insights have a separate availability gate; don't expose alerts
+    # to student/mentor views until that gate is implemented.
+    if not restricted_view:
+        result["alerts"] = (
+            [alert_dict(a) for a in alerts if a.status != "resolved"]
+            + [alert_dict(a) for a in alerts if a.status == "resolved"][:5]
+        )
+
+    return result
+
+
+def list_rows(
+    db: Session,
+    students: list[Student],
+    *,
+    include_risk_metrics: bool = True,
+) -> list[dict]:
     ids = [s.id for s in students]
     if not ids:
         return []
-    open_alerts = dict(db.execute(
-        select(RiskAlert.student_id, func.count(RiskAlert.id)).where(RiskAlert.student_id.in_(ids), RiskAlert.status == "open").group_by(RiskAlert.student_id)
-    ).all())
-    high_alerts = dict(db.execute(
-        select(RiskAlert.student_id, func.count(RiskAlert.id)).where(RiskAlert.student_id.in_(ids), RiskAlert.status == "open", RiskAlert.severity == "high").group_by(RiskAlert.student_id)
-    ).all())
+    open_alerts: dict[int, int] = {}
+    high_alerts: dict[int, int] = {}
+    if include_risk_metrics:
+        open_alerts = dict(db.execute(
+            select(RiskAlert.student_id, func.count(RiskAlert.id)).where(
+                RiskAlert.student_id.in_(ids),
+                RiskAlert.status == "open",
+            ).group_by(RiskAlert.student_id)
+        ).all())
+        high_alerts = dict(db.execute(
+            select(RiskAlert.student_id, func.count(RiskAlert.id)).where(
+                RiskAlert.student_id.in_(ids),
+                RiskAlert.status == "open",
+                RiskAlert.severity == "high",
+            ).group_by(RiskAlert.student_id)
+        ).all())
     last_meet = dict(db.execute(
-        select(Meeting.student_id, func.max(Meeting.scheduled_at)).where(Meeting.student_id.in_(ids), Meeting.status == "completed").group_by(Meeting.student_id)
+        select(Meeting.student_id, func.max(Meeting.scheduled_at)).where(
+            Meeting.student_id.in_(ids), Meeting.status == "completed").group_by(Meeting.student_id)
     ).all())
     next_meet = dict(db.execute(
         select(Meeting.student_id, func.min(Meeting.scheduled_at)).where(
-            Meeting.student_id.in_(ids), Meeting.status.in_(("scheduled", "requested")), Meeting.scheduled_at >= datetime.now(timezone.utc)
+            Meeting.student_id.in_(ids), Meeting.status.in_(
+                ("scheduled", "requested")), Meeting.scheduled_at >= datetime.now(timezone.utc)
         ).group_by(Meeting.student_id)
     ).all())
     # Sparkline: last 8 score snapshots
     spark: dict[int, list] = defaultdict(list)
-    for sid, total in db.execute(
-        select(StudentSuccessScore.student_id, StudentSuccessScore.total_score)
-        .where(StudentSuccessScore.student_id.in_(ids)).order_by(StudentSuccessScore.student_id, StudentSuccessScore.computed_at)
-    ):
-        spark[sid].append(total)
-    mentors = {m.id: m for m in db.scalars(select(Mentor).where(Mentor.id.in_({s.mentor_id for s in students if s.mentor_id})))}
+    if include_risk_metrics:
+        for sid, total in db.execute(
+            select(StudentSuccessScore.student_id, StudentSuccessScore.total_score)
+            .where(StudentSuccessScore.student_id.in_(ids))
+            .order_by(StudentSuccessScore.student_id, StudentSuccessScore.computed_at)
+        ):
+            spark[sid].append(total)
+    mentors = {m.id: m for m in db.scalars(select(Mentor).where(
+        Mentor.id.in_({s.mentor_id for s in students if s.mentor_id})))}
     rows = []
     for s in students:
         m = mentors.get(s.mentor_id) if s.mentor_id else None
@@ -317,8 +409,8 @@ def list_rows(db: Session, students: list[Student]) -> list[dict]:
             "id": s.id, "usn": s.usn, "name": s.full_name, "email": s.email, "avatar_url": s.avatar_url,
             "department": s.department.code, "department_id": s.department_id, "semester": s.semester, "section": s.section,
             "mentor": {"id": m.id, "name": m.user.full_name} if m else None,
-            "score": s.success_score, "band": s.risk_category, "delta": s.score_delta, "attendance_pct": s.attendance_pct,
-            "cgpa": s.cgpa, "sgpa": s.sgpa, "active_backlogs": s.active_backlogs,
+            "score": s.success_score if include_risk_metrics else None, "band": s.risk_category if include_risk_metrics else "insufficient_data", "delta": s.score_delta if include_risk_metrics else None, "attendance_pct": s.attendance_pct if include_risk_metrics else None,
+            "cgpa": s.cgpa, "sgpa": s.sgpa, "active_backlogs": s.active_backlogs if include_risk_metrics else 0,
             "open_alerts": open_alerts.get(s.id, 0), "high_alerts": high_alerts.get(s.id, 0),
             "last_meeting_at": iso(last_meet.get(s.id)), "next_meeting_at": iso(next_meet.get(s.id)),
             "sparkline": [v for v in spark.get(s.id, []) if v is not None][-8:],
@@ -328,9 +420,11 @@ def list_rows(db: Session, students: list[Student]) -> list[dict]:
 
 
 def set_consent(db: Session, student: Student, category: str, consented: bool) -> None:
-    existing = db.scalar(select(StudentConsent).where(StudentConsent.student_id == student.id, StudentConsent.category == category))
+    existing = db.scalar(select(StudentConsent).where(
+        StudentConsent.student_id == student.id, StudentConsent.category == category))
     now = datetime.now(timezone.utc)
     if existing:
         existing.consented, existing.decided_at, existing.notice_version = consented, now, settings.PRIVACY_NOTICE_VERSION
     else:
-        db.add(StudentConsent(student_id=student.id, category=category, consented=consented, decided_at=now, notice_version=settings.PRIVACY_NOTICE_VERSION))
+        db.add(StudentConsent(student_id=student.id, category=category, consented=consented,
+               decided_at=now, notice_version=settings.PRIVACY_NOTICE_VERSION))

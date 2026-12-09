@@ -13,10 +13,10 @@ Risk alerts are explainable early warnings. MentorOS raises them when overall at
 Every mentee should have at least one completed mentoring session every 45 days. Amber students should be seen within a week of turning Amber and Coral students within 48 hours.
 
 ## What does data consent control?
-Under India's Digital Personal Data Protection Act 2023, students choose whether their academic, attendance and placement data may be included in accreditation exports (NAAC/NBA) and shared with the placement cell. Your mentor and HOD can always see your records for institutional mentoring. Wellness sharing is locked in this version. Students under 18 need verifiable parental consent, so their settings are managed by the admin office.
+Under India's Digital Personal Data Protection Act 2023, students choose whether their academic, attendance and placement data may be included in accreditation exports (NAAC/NBA) and shared with the placement cell. Your mentor and institution admins can always see your records for institutional mentoring. Wellness sharing is locked in this version. Students under 18 need verifiable parental consent, so their settings are managed by the admin office.
 
 ## Who can see my private information?
-Students only see their own records. Mentors see only their assigned mentees. HODs see students in their department. Admins see everything and every sensitive action is written to an audit log. Private meeting notes written by mentors are never shown to students.
+Students only see their own records. Mentors see only their assigned mentees. Admins see everything and every sensitive action is written to an audit log. Private meeting notes written by mentors are never shown to students.
 
 ## How are accreditation exports produced?
-HODs and admins can export a NAAC/NBA-ready CSV with each student's latest score components and mentoring activity. Components a student has not consented to share are written as "Consent not given".
+Admins can export a NAAC/NBA-ready CSV with each student's latest score components and mentoring activity. Components a student has not consented to share are written as "Consent not given".

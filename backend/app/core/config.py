@@ -75,6 +75,12 @@ class Settings(BaseSettings):
     CRON_SECRET: str = ""  # Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`
     DEMO_ACCOUNT_PASSWORD: str = ""  # used by bootstrap to provision demo logins
     DEMO_EMAIL_DOMAIN: str = "mentoros.demo"
+    # Role default passwords an admin can give or reset an account to. Set them in
+    # the environment (never in code); empty disables "reset to default" for that role.
+    # Anyone signing in with an admin-set password must choose their own first.
+    DEFAULT_PASSWORD_STUDENT: str = ""
+    DEFAULT_PASSWORD_MENTOR: str = ""
+    DEFAULT_PASSWORD_ADMIN: str = ""
 
     # ── Optional integrations ──────────────────────────────────────────────
     GOOGLE_OAUTH_ENABLED: bool = False
@@ -142,6 +148,10 @@ class Settings(BaseSettings):
     @property
     def commit_sha(self) -> str:
         return self.GIT_COMMIT_SHA or self.BUILD_COMMIT_SHA
+
+    def default_password(self, role: str) -> str:
+        return {"student": self.DEFAULT_PASSWORD_STUDENT, "mentor": self.DEFAULT_PASSWORD_MENTOR,
+                "admin": self.DEFAULT_PASSWORD_ADMIN}.get(role, "")
 
     def database_url(self, *, direct: bool = False) -> str:
         raw = self.DATABASE_URL

@@ -39,8 +39,8 @@ def test_preview_detects_columns_and_writes_nothing(as_admin, db):
     assert db.scalar(select(Student).where(Student.usn == "1032259901")) is None
 
 
-def test_hod_cannot_import_another_department(as_hod):
-    r = as_hod.post("/api/v1/admin/allocation-import/preview", files=_files(), data={"branch": "ECE", "cohort": "2025-26"})
+def test_only_admin_can_import(as_mentor):
+    r = as_mentor.post("/api/v1/admin/allocation-import/preview", files=_files(), data={"branch": "ECE", "cohort": "2025-26"})
     assert r.status_code == 403
 
 

@@ -3,6 +3,20 @@ import { toast } from "sonner";
 import { api, ApiError, qs } from "./api";
 import type { Alert, DepartmentAnalytics, Institution, Meeting, MentorDashboard, Overview, Paged, StudentRow } from "./types";
 
+
+export interface FeatureAvailability {
+  status: "configured" | "coming_soon" | "unavailable" | "awaiting_data";
+  label: string;
+  message: string;
+}
+export type FeatureAvailabilityMap = Record<string, FeatureAvailability>;
+export const useFeatureAvailability = () => useQuery({
+  queryKey: ["feature-availability"],
+  queryFn: () => api.get<{ features: FeatureAvailabilityMap }>("/features/availability"),
+  staleTime: 30_000,
+  refetchInterval: 60_000,
+});
+
 export const useMyOverview = () => useQuery({ queryKey: ["overview", "me"], queryFn: () => api.get<Overview>("/students/me") });
 export const useStudentOverview = (id: number | string | undefined) =>
   useQuery({ queryKey: ["overview", Number(id)], queryFn: () => api.get<Overview>(`/students/${id}`), enabled: !!id });
@@ -20,7 +34,7 @@ export const useDeptAnalytics = (department_id?: number) =>
   useQuery({ queryKey: ["analytics", department_id ?? "own"], queryFn: () => api.get<DepartmentAnalytics>(`/analytics/department${qs({ department_id })}`) });
 export const useInstitution = () => useQuery({ queryKey: ["institution"], queryFn: () => api.get<Institution>("/analytics/institution") });
 export const useDepartments = (enabled = true) =>
-  useQuery({ queryKey: ["departments"], enabled, queryFn: () => api.get<{ id: number; code: string; name: string; hod: string | null; hod_user_id: number | null; students: number; mentors: number; subjects: number; is_synthetic: boolean }[]>("/admin/departments"), staleTime: 300_000 });
+  useQuery({ queryKey: ["departments"], enabled, queryFn: () => api.get<{ id: number; code: string; name: string; students: number; mentors: number; subjects: number; is_synthetic: boolean }[]>("/admin/departments"), staleTime: 300_000 });
 
 /** Mutation with toast feedback and cache invalidation. */
 export function useAction<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>, opts: { success?: string | ((r: TRes) => string); invalidate?: QueryKey[]; onSuccess?: (r: TRes) => void } = {}) {

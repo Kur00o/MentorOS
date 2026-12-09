@@ -17,7 +17,7 @@ as 0 (it is improvable), missing placement profile counts as 0.
 
 Every caller — the scoring engine, the synthetic data generator, the
 "what-if" simulator and the tests — goes through these functions, so the
-number a student sees is the number a HOD sees.
+number a student sees is the number their mentor sees.
 """
 from __future__ import annotations
 
@@ -79,8 +79,6 @@ def engagement_component(
         return None
     logins = login_count or 0
     submitted = assignments_submitted or 0
-    if logins == 0 and submitted == 0:
-        return None
     avg = cohort_avg_logins if cohort_avg_logins and cohort_avg_logins > 0 else max(logins, 1)
     login_ratio = _clamp(logins / avg * 100)
     total = assignments_total or 0
@@ -111,7 +109,7 @@ def compose(
     engagement: Optional[float],
     placement: Optional[float],
 ) -> ScoreResult:
-    if attendance is None or academic is None:
+    if any(value is None for value in (attendance, academic, engagement, placement)):
         total = None
     else:
         total = round(

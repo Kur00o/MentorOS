@@ -44,6 +44,7 @@ Set on the project (Production and Preview):
 | `ALLOWED_EMAIL_DOMAINS` | Config | `mitwpu.edu.in` |
 | `OPS_TOKEN` | Secret | random string; enables the bootstrap endpoints (unset it to disable them) |
 | `CRON_SECRET` | Secret | random string; Vercel Cron sends it to the nightly job |
+| `DEFAULT_PASSWORD_STUDENT`, `DEFAULT_PASSWORD_MENTOR`, `DEFAULT_PASSWORD_ADMIN` | Secret | role default passwords. Any active profile with an email (imported or added in People) signs in the first time with its role's default, then must choose its own; admins can reset a login back to it (People → *Reset password to default*). Leave one empty and that role cannot sign in with a password |
 | `DEMO_ACCOUNT_PASSWORD` | Secret | random string; required by `bootstrap/provision` even when there is no demo data |
 
 Optional: `LLM_PROVIDER` + its API key (assistant); Google sign-in needs the Google provider enabled in

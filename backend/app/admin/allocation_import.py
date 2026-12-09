@@ -1,4 +1,4 @@
-"""Admin/HOD upload of mentor-allocation spreadsheets, and mentor aliases.
+"""Admin upload of mentor-allocation spreadsheets, and mentor aliases.
 
 Stateless two-step flow (serverless-friendly): the client uploads the files to
 /preview, reviews the summary, errors and unmatched mentor spellings, then
@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from backend.app.core.audit import audit
 from backend.app.core.database import get_db
 from backend.app.core.deps import Principal, require_roles
-from backend.app.core.errors import bad_request, forbidden, not_found
+from backend.app.core.errors import bad_request, not_found
 from backend.app.data_import import reports
 from backend.app.data_import.extract import match_workbook
 from backend.app.data_import.load import load_plan
@@ -75,14 +75,6 @@ def _approvals(raw: Optional[str]) -> dict[str, str]:
 def _run(db: Session, p: Principal, books: dict[str, Workbook], *, alumni: str, branch: Optional[str], cohort: Optional[str],
          entry: str, approvals: dict[str, str]) -> tuple[Prepared, list[dict]]:
     cfg = load_config()
-    only = None
-    if p.role == "hod":
-        dept = db.get(Department, p.department_id) if p.department_id else None
-        if dept is None:
-            raise forbidden("Your account has no department")
-        only = {dept.code.upper()}
-        if branch and branch.upper() not in only:
-            raise forbidden("HODs can only import their own department")
     detection: list[dict] = []
     sources = None
     matched = [s for s in cfg.sources if match_workbook(s, books)]
@@ -95,7 +87,7 @@ def _run(db: Session, p: Principal, books: dict[str, Workbook], *, alumni: str, 
         sources, detection = adhoc_sources(books, cfg, branch=branch, cohort=cohort, entry=entry)
         if not sources:
             raise bad_request("No sheet with a PRN and a student-name column was found.", code="nothing_detected")
-    prep = prepare(books, cfg, db=db, alumni=alumni, approvals=approvals, sources=sources, only_branches=only)
+    prep = prepare(books, cfg, db=db, alumni=alumni, approvals=approvals, sources=sources)
     return prep, detection
 
 
@@ -134,21 +126,21 @@ def _reasons(plan) -> dict[str, int]:
 
 
 @router.get("/allocation-import/config")
-def import_config(p: Principal = Depends(require_roles("hod", "admin")), db: Session = Depends(get_db)):
+def import_config(p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     cfg = load_config()
     depts = db.scalars(select(Department).order_by(Department.code)).all()
     return {
         "branches": sorted({d.code for d in depts} | set(cfg.departments)),
         "official_email_domain": cfg.official_domain,
         "sources": [{"id": s.id, "display": s.display, "sheet": s.sheet.strip(), "branch": s.branch, "cohort": s.cohort}
-                    for s in cfg.sources if p.role == "admin" or (s.branch and any(d.id == p.department_id and d.code == s.branch for d in depts))],
+                    for s in cfg.sources],
     }
 
 
 @router.post("/allocation-import/preview")
 async def preview(alumni: str = Form("skip"), branch: Optional[str] = Form(None), cohort: Optional[str] = Form(None),
                   entry: str = Form("regular"), approvals: Optional[str] = Form(None), files: list[UploadFile] = File(...),
-                  p: Principal = Depends(require_roles("hod", "admin")), db: Session = Depends(get_db)):
+                  p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     if alumni not in ("skip", "import") or entry not in ("regular", "lateral"):
         raise bad_request("alumni must be skip|import and entry regular|lateral")
     books = await _books(files)
@@ -160,7 +152,7 @@ async def preview(alumni: str = Form("skip"), branch: Optional[str] = Form(None)
 @router.post("/allocation-import/commit")
 async def commit(request: Request, alumni: str = Form("skip"), branch: Optional[str] = Form(None), cohort: Optional[str] = Form(None),
                  entry: str = Form("regular"), approvals: Optional[str] = Form(None), files: list[UploadFile] = File(...),
-                 p: Principal = Depends(require_roles("hod", "admin")), db: Session = Depends(get_db)):
+                 p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     if alumni not in ("skip", "import") or entry not in ("regular", "lateral"):
         raise bad_request("alumni must be skip|import and entry regular|lateral")
     books = await _books(files)
@@ -192,23 +184,19 @@ def _alias_row(a: MentorAlias, mentor_user: User, approver: Optional[User]) -> d
 
 
 @router.get("/mentor-aliases")
-def list_aliases(p: Principal = Depends(require_roles("hod", "admin")), db: Session = Depends(get_db)):
+def list_aliases(p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     approver = User.__table__.alias("approver")
     stmt = (select(MentorAlias, User, approver.c.full_name).join(Mentor, Mentor.id == MentorAlias.mentor_id)
             .join(User, User.id == Mentor.user_id).outerjoin(approver, approver.c.id == MentorAlias.approved_by)
             .order_by(MentorAlias.alias))
-    if p.role == "hod":
-        stmt = stmt.where(Mentor.department_id == p.department_id)
     return [{**_alias_row(a, u, None), "approved_by": appr} for a, u, appr in db.execute(stmt).all()]
 
 
 @router.post("/mentor-aliases", status_code=201)
-def add_alias(body: AliasIn, request: Request, p: Principal = Depends(require_roles("hod", "admin")), db: Session = Depends(get_db)):
+def add_alias(body: AliasIn, request: Request, p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     mentor = db.get(Mentor, body.mentor_id)
     if mentor is None:
         raise not_found("Mentor")
-    if p.role == "hod" and mentor.department_id != p.department_id:
-        raise forbidden("HODs can only map spellings to mentors in their own department")
     key = name_key(body.spelling)
     if not key:
         raise bad_request("The spelling has no letters")
@@ -224,12 +212,10 @@ def add_alias(body: AliasIn, request: Request, p: Principal = Depends(require_ro
 
 
 @router.delete("/mentor-aliases/{alias_id}", status_code=204)
-def delete_alias(alias_id: int, request: Request, p: Principal = Depends(require_roles("hod", "admin")), db: Session = Depends(get_db)):
+def delete_alias(alias_id: int, request: Request, p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     a = db.get(MentorAlias, alias_id)
     if a is None:
         raise not_found("Alias")
-    if p.role == "hod" and a.mentor.department_id != p.department_id:
-        raise forbidden("HODs can only manage their own department's aliases")
     db.delete(a)
     db.commit()
     audit(db, p.id, "mentor_alias_delete", "mentor", a.mentor_id, {"alias": a.alias}, request)

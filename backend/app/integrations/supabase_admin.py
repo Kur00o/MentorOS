@@ -68,10 +68,16 @@ def find_auth_user_by_email(email: str) -> Optional[dict]:
     return None
 
 
-def create_or_update_auth_user(email: str, password: Optional[str], *, full_name: str, role: str) -> dict:
-    """Idempotently ensure an email/password identity exists in Supabase Auth."""
+def create_or_update_auth_user(email: str, password: Optional[str], *, full_name: str, role: str,
+                               must_change_password: Optional[bool] = None) -> dict:
+    """Idempotently ensure an email/password identity exists in Supabase Auth.
+    `must_change_password` is stored in the user metadata; the app then asks the
+    person to choose their own password before anything else (they clear it
+    themselves when they do)."""
     url, key = _require()
-    meta = {"full_name": full_name, "mentoros_role": role}
+    meta: dict[str, Any] = {"full_name": full_name, "mentoros_role": role}
+    if must_change_password is not None:
+        meta["must_change_password"] = must_change_password
     existing = find_auth_user_by_email(email)
     with httpx.Client(timeout=15) as client:
         if existing:
@@ -89,6 +95,23 @@ def create_or_update_auth_user(email: str, password: Optional[str], *, full_name
         return resp.json()
 
 
+class AuthUserExists(SupabaseError):
+    """Supabase Auth already has an identity for this email."""
+
+
+def create_auth_user(email: str, password: str, *, full_name: str, role: str, must_change_password: bool) -> dict:
+    """Create a new email/password identity. Never touches an existing one
+    (raises AuthUserExists), so it cannot be used to overwrite a password."""
+    url, key = _require()
+    body = {"email": email, "password": password, "email_confirm": True,
+            "user_metadata": {"full_name": full_name, "mentoros_role": role, "must_change_password": must_change_password}}
+    resp = httpx.post(f"{url}/auth/v1/admin/users", json=body, headers=_headers(key), timeout=15)
+    if resp.status_code in (409, 422) and ("exist" in resp.text.lower() or "registered" in resp.text.lower()):
+        raise AuthUserExists(resp.status_code, "An identity with this email already exists")
+    _raise_for(resp)
+    return resp.json()
+
+
 def send_password_recovery(email: str, redirect_to: Optional[str] = None) -> None:
     url, key = _require()
     params = {"redirect_to": redirect_to} if redirect_to else None
@@ -101,6 +124,16 @@ def ban_auth_user(auth_user_id: str, banned: bool) -> None:
     resp = httpx.put(
         f"{url}/auth/v1/admin/users/{auth_user_id}",
         json={"ban_duration": "876000h" if banned else "none"},
+        headers=_headers(key),
+        timeout=15,
+    )
+    _raise_for(resp)
+
+
+def delete_auth_user(auth_user_id: str) -> None:
+    url, key = _require()
+    resp = httpx.delete(
+        f"{url}/auth/v1/admin/users/{auth_user_id}",
         headers=_headers(key),
         timeout=15,
     )

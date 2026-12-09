@@ -27,6 +27,7 @@ from backend.app.core.auth_router import router as auth_router  # noqa: E402
 from backend.app.core.config import integration_flags, settings  # noqa: E402
 from backend.app.core.database import get_db  # noqa: E402
 from backend.app.core.errors import install_error_handlers  # noqa: E402
+from backend.app.features.availability import router as feature_availability_router  # noqa: E402
 from backend.app.mentoring.router import alerts_router, router as mentoring_router  # noqa: E402
 from backend.app.notifications.router import router as notifications_router  # noqa: E402
 from backend.app.ops.router import router as ops_router  # noqa: E402
@@ -88,6 +89,7 @@ def create_app() -> FastAPI:
         return {"status": "ready", "database": db.bind.dialect.name, "migration": rev, "db_ms": round((time.perf_counter() - started) * 1000, 1)}
 
     app.include_router(auth_router, prefix=f"{API}/auth", tags=["Auth"])
+    app.include_router(feature_availability_router, prefix=f"{API}/features", tags=["Feature availability"])
     app.include_router(students_router, prefix=f"{API}/students", tags=["Students"])
     app.include_router(scoring_router, prefix=f"{API}/scoring", tags=["Success Score"])
     app.include_router(mentoring_router, prefix=f"{API}/mentoring", tags=["Mentoring"])

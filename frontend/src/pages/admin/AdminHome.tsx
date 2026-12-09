@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { motion } from "motion/react";
-import { BAND, cn, num, relative } from "@/lib/format";
+import { cn, relative } from "@/lib/format";
 import { useInstitution } from "@/lib/queries";
 import { Badge, Button, EASE, ErrorNote, PageHeader, Readout, Reveal, Sheet } from "@/ui/core";
 import { BandStrata, CohortStrata } from "@/ui/charts";
@@ -30,12 +30,11 @@ export default function AdminHome() {
           <Link to="/admin/data" className="ml-auto font-medium underline">Manage data</Link>
         </div>
       )}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Readout label="Average score" value={d.kpis.avg_score} digits={1} delta={d.kpis.avg_delta} tone="pen" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Readout label="At risk" value={d.kpis.at_risk} tone="amber" hint={`${d.kpis.coral} critical`} />
         <Readout label="High alerts" value={d.kpis.high_alerts} tone="coral" />
         <Readout label="Unassigned" value={d.kpis.unassigned} />
-        <Readout label="Active · 7 days" value={d.active_7d} hint="people who signed in" className="col-span-2 lg:col-span-1" />
+        <Readout label="Active · 7 days" value={d.active_7d} hint="people who signed in" />
       </div>
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.6fr_1fr]">
         <Sheet label="All departments" title="Cohort strata"><CohortStrata data={d.trend} height={230} /><div className="mt-4"><BandStrata counts={d.bands} /></div></Sheet>
@@ -55,10 +54,14 @@ export default function AdminHome() {
       <div className="grid gap-3 md:grid-cols-3">
         {d.departments.map((dep, i) => (
           <motion.div key={dep.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06, duration: 0.7, ease: EASE }}>
-            <Sheet tone="stack" label={`${dep.code} · HOD ${dep.hod ?? "unassigned"}`} title={dep.name}>
-              <div className="flex items-end justify-between">
-                <div><div className="readout">Avg score</div><div className="font-display text-[2.6rem] leading-none tracking-[-0.04em]" style={{ color: dep.avg_score != null ? BAND[dep.avg_score >= 70 ? "green" : dep.avg_score >= 50 ? "amber" : "coral"].ink : undefined }}>{num(dep.avg_score)}</div></div>
-                <div className="text-right text-sm text-graphite">{dep.students} students<br />{dep.mentors} mentors · {dep.unassigned} waiting</div>
+            <Sheet tone="stack" label={dep.code} title={dep.name}>
+              <div className="grid grid-cols-3 gap-3">
+                {([["Students", dep.students], ["Mentors", dep.mentors], ["Waiting", dep.unassigned]] as const).map(([label, value]) => (
+                  <div key={label}>
+                    <div className="readout">{label}</div>
+                    <div className="font-display text-2xl leading-none">{value}</div>
+                  </div>
+                ))}
               </div>
               <div className="mt-4"><BandStrata counts={dep.bands} height={8} showLegend={false} /></div>
             </Sheet>
@@ -74,8 +77,8 @@ export default function AdminHome() {
           </ul>
         </Sheet></Reveal>
         <Reveal delay={0.05}><Sheet label="People" title="Accounts by role" action={<Link to="/admin/users" className="inline-flex items-center gap-1 text-xs text-pen hover:underline">Manage <ArrowRight size={12} /></Link>}>
-          <div className="grid grid-cols-4 gap-3">
-            {(["student", "mentor", "hod", "admin"] as const).map((r) => <div key={r}><div className="readout">{r}</div><div className="font-display text-3xl">{d.roles[r] ?? 0}</div></div>)}
+          <div className="grid grid-cols-3 gap-3">
+            {(["student", "mentor", "admin"] as const).map((r) => <div key={r}><div className="readout">{r}</div><div className="font-display text-3xl">{d.roles[r] ?? 0}</div></div>)}
           </div>
           <p className="mt-4 text-sm text-graphite">{d.logins_provisioned} people have sign-in access. Students without access still appear in mentoring and analytics.</p>
         </Sheet></Reveal>

@@ -1,4 +1,4 @@
-export type Role = "student" | "mentor" | "hod" | "admin";
+export type Role = "student" | "mentor" | "admin";
 export type Band = "green" | "amber" | "coral" | "insufficient_data";
 export type Pillar = "attendance" | "academic" | "engagement" | "placement";
 
@@ -257,6 +257,7 @@ export interface Paged<T> {
 }
 
 export interface MentorDashboard {
+  risk_insights_available: boolean;
   mentor: { id: number; name: string; designation: string; department: string; max_mentees: number; specialization: string | null };
   kpis: {
     mentees: number;
@@ -359,7 +360,6 @@ export interface Institution {
     id: number;
     code: string;
     name: string;
-    hod: string | null;
     students: number;
     avg_score: number | null;
     bands: Record<Band, number>;

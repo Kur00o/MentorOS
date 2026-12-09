@@ -14,6 +14,7 @@ from backend.app.core.config import settings
 from backend.app.core.database import get_db
 from backend.app.core.deps import Principal, get_accessible_student, get_principal, require_roles, scope_students
 from backend.app.core.errors import AppError, bad_request, forbidden, not_found
+from backend.app.features.availability import resolve_feature_availability, require_feature_configured
 from backend.app.integrations import supabase_admin
 from backend.app.models import PlacementProfile, Student, User
 from backend.app.scoring import engine
@@ -103,7 +104,7 @@ def list_students(
     order: Literal["asc", "desc"] = "asc",
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
-    p: Principal = Depends(require_roles("mentor", "hod", "admin")),
+    p: Principal = Depends(require_roles("mentor", "admin")),
     db: Session = Depends(get_db),
 ):
     stmt = scope_students(select(Student), p)
@@ -111,13 +112,23 @@ def list_students(
         like = f"%{q.lower()}%"
         stmt = stmt.where(or_(func.lower(Student.full_name).like(like), func.lower(Student.usn).like(like),
                               func.lower(Student.email_official).like(like), func.lower(Student.email_personal).like(like)))
+    risk_insights_available = (
+        p.role != "mentor"
+        or resolve_feature_availability(db)["mentor_risk_insights"]["status"] == "configured"
+    )
+    if p.role == "mentor" and not risk_insights_available:
+        # Keep the mentor's roster available while suppressing risk-based
+        # filtering and sorting until the risk feature has usable data.
+        band = None
+        if sort in {"score", "attendance", "delta"}:
+            sort, order = "name", "asc"
     if band:
         stmt = stmt.where(Student.risk_category == band)
     if department_id and p.role == "admin":
         stmt = stmt.where(Student.department_id == department_id)
     if semester:
         stmt = stmt.where(Student.semester == semester)
-    if mentor_id and p.role in ("hod", "admin"):
+    if mentor_id and p.role == "admin":
         stmt = stmt.where(Student.mentor_id == mentor_id)
     if unassigned:
         stmt = stmt.where(Student.mentor_id.is_(None))
@@ -125,7 +136,7 @@ def list_students(
     col = SORTS.get(sort, Student.success_score)
     stmt = stmt.order_by(nulls_last(asc(col) if order == "asc" else desc(col)), Student.usn)
     students = db.scalars(stmt.offset((page - 1) * page_size).limit(page_size)).all()
-    return {"items": service.list_rows(db, students), "total": total, "page": page, "page_size": page_size}
+    return {"items": service.list_rows(db, students, include_risk_metrics=risk_insights_available), "total": total, "page": page, "page_size": page_size}
 
 
 @router.get("/me")
@@ -202,6 +213,7 @@ ALLOWED_DOCS = {"application/pdf": "pdf"}
 
 @router.post("/me/resume")
 async def upload_resume(request: Request, file: UploadFile = File(...), p: Principal = Depends(require_roles("student")), db: Session = Depends(get_db)):
+    require_feature_configured("placement", db)
     data, ext = await _read_upload(file, ALLOWED_DOCS, 5)
     if not data.startswith(b"%PDF"):
         raise bad_request("That does not look like a PDF file")
@@ -239,18 +251,20 @@ def _resume_link(db: Session, st: Student, p: Principal) -> dict:
 
 @router.get("/me/resume")
 def my_resume(p: Principal = Depends(require_roles("student")), db: Session = Depends(get_db)):
+    require_feature_configured("placement", db)
     return _resume_link(db, db.get(Student, p.student_id), p)
 
 
 @router.get("/{student_id}")
-def student_overview(student_id: int, request: Request, p: Principal = Depends(require_roles("mentor", "hod", "admin")), db: Session = Depends(get_db)):
+def student_overview(student_id: int, request: Request, p: Principal = Depends(require_roles("mentor", "admin")), db: Session = Depends(get_db)):
     st = get_accessible_student(db, p, student_id)
     audit(db, p.id, "student_view", "student", st.id, request=request)
     return service.build_overview(db, st, p)
 
 
 @router.get("/{student_id}/resume")
-def student_resume(student_id: int, p: Principal = Depends(require_roles("mentor", "hod", "admin")), db: Session = Depends(get_db)):
+def student_resume(student_id: int, p: Principal = Depends(require_roles("mentor", "admin")), db: Session = Depends(get_db)):
+    require_feature_configured("placement", db)
     return _resume_link(db, get_accessible_student(db, p, student_id), p)
 
 

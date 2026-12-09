@@ -22,7 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from backend.app.core.database import Base
 from backend.app.models.base import ProvenanceMixin, TimestampMixin, utcnow
 
-ROLES = ("student", "mentor", "hod", "admin")
+ROLES = ("student", "mentor", "admin")
 RISK_CATEGORIES = ("green", "amber", "coral", "insufficient_data")
 
 
@@ -45,11 +45,6 @@ class Department(Base, TimestampMixin, ProvenanceMixin):
     id: Mapped[int] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(String(16), unique=True, nullable=False)
     name: Mapped[str] = mapped_column(String(160), nullable=False)
-    hod_user_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("users.id", ondelete="SET NULL", use_alter=True, name="fk_departments_hod_user_id_users")
-    )
-
-    hod: Mapped[Optional["User"]] = relationship(foreign_keys=[hod_user_id], post_update=True)
 
 
 class AcademicTerm(Base):
@@ -81,7 +76,7 @@ class User(Base, TimestampMixin, ProvenanceMixin):
     student_profile: Mapped[Optional["Student"]] = relationship(back_populates="user", uselist=False)
     mentor_profile: Mapped[Optional["Mentor"]] = relationship(back_populates="user", uselist=False)
 
-    __table_args__ = (CheckConstraint("role in ('student','mentor','hod','admin')", name="role"),)
+    __table_args__ = (CheckConstraint("role in ('student','mentor','admin')", name="role"),)
 
 
 class Mentor(Base, TimestampMixin, ProvenanceMixin):

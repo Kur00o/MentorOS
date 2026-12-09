@@ -9,7 +9,8 @@ def test_weights_sum_to_one():
 
 def test_compose_matches_documented_formula():
     r = formula.compose(90, 80, 70, 60)
-    assert r.total_score == pytest.approx(0.35 * 90 + 0.35 * 80 + 0.15 * 70 + 0.15 * 60)
+    assert r.total_score == pytest.approx(
+        0.35 * 90 + 0.35 * 80 + 0.15 * 70 + 0.15 * 60)
     assert r.risk_category == "green"
 
 
@@ -18,11 +19,14 @@ def test_band_boundaries(total, band):
     assert formula.risk_band(total) == band
 
 
-def test_missing_pillar_is_insufficient_not_zero():
-    assert formula.compose(None, 80, 70, 60).risk_category == "insufficient_data"
+def test_every_pillar_is_required():
+    assert formula.compose(None, 80, 70, 60).total_score is None
     assert formula.compose(90, None, 70, 60).total_score is None
-    # engagement/placement missing are treated as 0, not insufficient
-    assert formula.compose(90, 80, None, None).total_score == pytest.approx(0.35 * 90 + 0.35 * 80)
+    assert formula.compose(90, 80, None, 60).total_score is None
+    assert formula.compose(90, 80, 70, None).total_score is None
+    # Zero is valid data; missing data is not.
+    assert formula.compose(90, 80, 0, 0).total_score == pytest.approx(
+        0.35 * 90 + 0.35 * 80)
 
 
 def test_attendance_is_weighted_by_classes():
@@ -40,7 +44,7 @@ def test_academic_from_sgpa_capped():
 def test_engagement_vs_cohort():
     assert formula.engagement_component(100, 50, 10, 10) == 100.0
     assert formula.engagement_component(25, 50, 5, 10) == 50.0
-    assert formula.engagement_component(0, 50, 0, 10) is None
+    assert formula.engagement_component(0, 50, 0, 10) == 0.0
 
 
 def test_placement_caps():

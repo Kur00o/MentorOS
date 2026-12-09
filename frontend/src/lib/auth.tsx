@@ -18,7 +18,9 @@ interface AuthState {
 
 const Ctx = createContext<AuthState | null>(null);
 
-export const homeFor = (role: Role) => ({ student: "/student", mentor: "/mentor", hod: "/hod", admin: "/admin" })[role];
+export const homeFor = (role: Role) => ({ student: "/student", mentor: "/mentor", admin: "/admin" })[role];
+
+const SUPPORTED_ROLES = ["student", "mentor", "admin"];
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
@@ -35,6 +37,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     try {
       const profile = await api.get<Me>("/auth/me");
+      if (!SUPPORTED_ROLES.includes(profile.role)) {
+        throw new ApiError(403, "role_unsupported", "This account type is no longer supported. Contact your administrator.");
+      }
       setMe(profile);
       setError(null);
       setStatus("ready");
@@ -71,7 +76,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       error,
       async signIn(email, password) {
         if (!supabase) throw new ApiError(0, "not_configured", "Sign-in is not configured for this deployment.");
-        const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+        const address = email.trim().toLowerCase();
+        let { error: err } = await supabase.auth.signInWithPassword({ email: address, password });
+        if (err && /invalid login credentials/i.test(err.message)) {
+          // First sign-in of a profile without a login yet: the server creates the
+          // login if this is the default password for the person's role.
+          const created = await api.post("/auth/first-sign-in", { email: address, password }).then(() => true, () => false);
+          if (created) ({ error: err } = await supabase.auth.signInWithPassword({ email: address, password }));
+        }
         if (err) {
           const msg = /invalid login credentials/i.test(err.message) ? "That email and password don't match. Check for typos and try again." : err.message;
           throw new ApiError(err.status ?? 400, "auth_failed", msg);
