@@ -230,6 +230,37 @@ def update_user(user_id: int, body: UserUpdate, request: Request, p: Principal =
     return _user_row(u)
 
 
+@router.delete("/students/{student_id}")
+def delete_student(student_id: int, request: Request, p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
+    student = db.get(Student, student_id)
+    if student is None:
+        raise not_found("Student")
+
+    user = db.get(User, student.user_id) if student.user_id is not None else None
+    if user and user.role != "student":
+        raise conflict("The student profile is linked to a non-student account and cannot be deleted.")
+    demo_accounts = {f"{role}@{settings.DEMO_EMAIL_DOMAIN}" for role in ("student", "mentor", "admin")}
+    if user and user.email in demo_accounts:
+        raise forbidden("Shared demo accounts are protected from deletion")
+
+    if user and user.auth_user_id:
+        try:
+            supabase_admin.delete_auth_user(user.auth_user_id)
+        except supabase_admin.IntegrationUnavailable as exc:
+            raise AppError(503, "auth_admin_unavailable", str(exc)) from exc
+        except supabase_admin.SupabaseError as exc:
+            raise AppError(502, "auth_admin_error", f"Supabase Auth rejected student deletion: {exc}") from exc
+
+    details = {"usn": student.usn, "user_id": user.id if user else None, "email": user.email if user else None}
+    db.delete(student)
+    db.flush()
+    if user:
+        db.delete(user)
+    db.commit()
+    audit(db, p.id, "student_delete", "student", student_id, details, request)
+    return {"ok": True, "student_id": student_id}
+
+
 @router.post("/users/{user_id}/provision")
 def provision_login(user_id: int, body: ProvisionIn, request: Request, p: Principal = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     u = db.get(User, user_id)

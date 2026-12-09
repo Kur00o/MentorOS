@@ -130,6 +130,16 @@ def ban_auth_user(auth_user_id: str, banned: bool) -> None:
     _raise_for(resp)
 
 
+def delete_auth_user(auth_user_id: str) -> None:
+    url, key = _require()
+    resp = httpx.delete(
+        f"{url}/auth/v1/admin/users/{auth_user_id}",
+        headers=_headers(key),
+        timeout=15,
+    )
+    _raise_for(resp)
+
+
 # ── Storage ────────────────────────────────────────────────────────────────
 def ensure_bucket(name: str, public: bool, file_size_limit: int, mime_types: list[str]) -> str:
     url, key = _require()
